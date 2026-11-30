@@ -1,0 +1,32 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import ApplicationLayout from './ApplicationLayout'
+import Home from './Home'
+import TransactionsPage from './TransactionsPage'
+import GoalsPage from './GoalsPage'
+import ProfilePage from './ProfilePage'
+import Appearance from './Appearance'
+import { useEffect } from 'react'
+import { useAuthentication,refreshAuthentication } from './authentication'
+
+export function ApplicationRoutes() {
+  const authentication = useAuthentication()
+  useEffect(() => {
+    const refresh = () => { void refreshAuthentication() }
+    refresh(); window.addEventListener('focus',refresh)
+    return () => window.removeEventListener('focus',refresh)
+  },[])
+  return (
+    <><Appearance /><Routes key={authentication.epoch}>
+      <Route element={<ApplicationLayout />}>
+        <Route index element={<Home />} />
+        <Route path="transactions" element={<TransactionsPage />} />
+        <Route path="goals" element={<GoalsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+      </Route>
+    </Routes></>
+  )
+}
+
+export default function App() {
+  return <BrowserRouter><ApplicationRoutes /></BrowserRouter>
+}

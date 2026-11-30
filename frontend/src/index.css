@@ -1,0 +1,98 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import 'tailwindcss';
+
+:root {
+  --primary: #164e3d;
+  --secondary: #e4efe9;
+  --background: #f7f8f5;
+  --text: #182622;
+  --muted: #66756e;
+  --success: #25855a;
+  --error: #c94c4c;
+  --border: #dce2dd;
+  --surface: #ffffff;
+  font-family: 'Inter', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-secondary: var(--secondary);
+  --color-background: var(--background);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  --color-line: var(--border);
+  --color-surface: var(--surface);
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --radius-card: 16px;
+  --radius-control: 12px;
+}
+
+:root[data-theme='dark'] {
+  --primary: #246c52;
+  --secondary: #233b31;
+  --background: #111a16;
+  --surface: #1a2720;
+  --text: #e6eee9;
+  --muted: #a8b8ae;
+  --success: #75c99a;
+  --error: #f18c8c;
+  --border: #39483f;
+}
+
+:root[data-theme='dark'] .text-primary {
+  color: #96d8b7;
+}
+
+:root[data-theme='dark'] .bg-error.text-white {
+  background-color: #a93232;
+}
+
+:root[data-theme='dark'] .recharts-default-tooltip {
+  background-color: var(--surface) !important;
+  border-color: var(--border) !important;
+  color: var(--text);
+}
+
+:root[data-theme='dark'] .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.application-content {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-navigation {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}

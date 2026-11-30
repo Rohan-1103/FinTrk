@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { getAssistantAvailability } from './api'
+import Modal from './Modal'
+import AccountPanel from './AccountPanel'
+import { useAuthentication } from './authentication'
+import { defaultPreferences, loadPreferences, resetGuestData, refreshPreferences, profileIsLoading, savePreferences, subscribeToPreferences, voiceLanguages, type Preferences } from './preferences'
+
+const card = 'min-w-0 rounded-card border border-line bg-surface p-5 sm:p-6'
+const input = 'mt-2 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm'
+function readPreferences() {
+  try { return { value: loadPreferences(), error: '' } }
+  catch { return { value: { ...defaultPreferences }, error: profileIsLoading() ? 'Loading profile…' : 'Unable to read preferences. Retry loading the profile or reset guest data to try again.' } }
+}
+
+export default function ProfilePage() {
+  const authentication = useAuthentication()
+  const [stored, setStored] = useState(readPreferences)
+  const [draft, setDraft] = useState<Preferences>(stored.value)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [microphone, setMicrophone] = useState('Checking permission information…')
+  const [ai, setAi] = useState('Checking backend configuration…')
+  const pending = useRef(false)
+  const dirty = useRef(false)
+  const [busy,setBusy] = useState(false)
+  const closeReset = useCallback(() => { if (pending.current) return; setConfirmReset(false); setAcknowledged(false); setError('') }, [])
+
+  useEffect(() => subscribeToPreferences(() => {
+    const next = readPreferences()
+    setStored(next); if (!dirty.current) setDraft(next.value)
+  }), [])
+
+  useEffect(() => {
+    let live = true
+    let permission: PermissionStatus | undefined
+    const update = () => {
+      if (live && permission) setMicrophone(({ granted: 'Allowed', denied: 'Blocked — change permission in your browser site settings.', prompt: 'Not yet granted — your browser will ask when you start recording.' })[permission.state])
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') setMicrophone('Recording is unsupported in this browser. You can type commands instead.')
+    else if (!navigator.permissions?.query) setMicrophone('Permission information is unavailable. Your browser will ask when you start recording.')
+    else void navigator.permissions.query({ name: 'microphone' as PermissionName }).then(result => {
+      if (!live) return
+      permission = result; update(); permission.addEventListener('change', update)
+    }).catch(() => { if (live) setMicrophone('Permission information is unavailable. Check your browser site settings or start recording.') })
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 10_000)
+    void getAssistantAvailability(controller.signal).then(result => {
+      if (live) setAi(result.configured ? 'Groq is configured for transcription and AI interpretation. Provider availability is checked when you use it.' : 'Groq is not configured. Voice transcription is unavailable; text commands use the limited deterministic parser.')
+    }).catch(() => { if (live) setAi('Backend unavailable or status unknown. AI availability could not be checked.') }).finally(() => window.clearTimeout(timeout))
+    return () => { live = false; window.clearTimeout(timeout); controller.abort(); permission?.removeEventListener('change', update) }
+  }, [])
+
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (pending.current) return; setMessage(''); setError(''); pending.current = true; setBusy(true)
+    try { const saved = await savePreferences(draft); dirty.current = false; setDraft(saved); setMessage('Preferences saved.') }
+    catch { setError('Unable to save preferences. Please try again. Your changes are still in the form.') }
+    finally { pending.current = false; setBusy(false) }
+  }
+  async function reset() {
+    if (!acknowledged || pending.current) return
+    pending.current = true; setBusy(true)
+    try { await resetGuestData(true); dirty.current = false; pending.current = false; closeReset(); setMessage('FinTrk guest data has been reset.'); setStored(readPreferences()); setDraft({ ...defaultPreferences }) }
+    catch { setError('Reset could not finish. Some FinTrk data may remain. Please try again.'); setMessage('') }
+    finally { pending.current = false; setBusy(false) }
+  }
+
+  return <main className="py-10 sm:py-14">
+    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Make FinTrk yours</p>
+    <h1 className="text-3xl font-semibold tracking-tight">Profile</h1>
+    <p className="mt-3 text-sm leading-6 text-muted">Your preferences and account information. Guest access remains available without registration.</p>
+    <AccountPanel />
+    {message && <p role="status" className="mt-5 text-sm text-success">{message}</p>}
+    {stored.error && <div className="mt-5"><p role={profileIsLoading() ? 'status' : 'alert'} className="text-sm text-error">{stored.error}</p><button type="button" onClick={() => void refreshPreferences().catch(() => undefined)} className="min-h-11 text-sm font-semibold text-primary">Retry loading profile</button></div>}
+    {error && !confirmReset && <p role="alert" className="mt-5 text-sm text-error">{error}</p>}
+    <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
+      <section className={card} aria-labelledby="preferences-title"><h2 id="preferences-title" className="text-lg font-semibold">Preferences</h2>
+        <form onSubmit={save} className="mt-5 space-y-5">
+          <label className="block text-sm font-medium">Display name<input disabled={busy || Boolean(stored.error)} autoComplete="nickname" maxLength={80} value={draft.displayName} onChange={event => { dirty.current = true; setDraft({ ...draft, displayName: event.target.value }) }} className={input} /></label>
+          <label className="block text-sm font-medium">Preferred voice language<select disabled={busy || Boolean(stored.error)} value={draft.voiceLanguage} onChange={event => { dirty.current = true; setDraft({ ...draft, voiceLanguage: event.target.value as Preferences['voiceLanguage'] }) }} className={input}>{voiceLanguages.map(language => <option key={language}>{language}</option>)}</select></label>
+          <p className="text-xs leading-5 text-muted">Your name and voice preference are saved to the active profile. Earlier local values, if present, are transferred only when you save. Current transcription automatically detects language, including mixed-language commands.</p>
+          <label className="block text-sm font-medium">Appearance<select disabled={busy} value={draft.appearance} onChange={event => { dirty.current = true; setDraft({ ...draft, appearance: event.target.value as Preferences['appearance'] }) }} className={input}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+          <p className="text-xs text-muted">System follows your device's light or dark appearance.</p>
+          <button disabled={Boolean(stored.error) || busy} type="submit" className="min-h-11 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50">Save preferences</button>
+        </form>
+      </section>
+      <section className={card} aria-labelledby="information-title"><h2 id="information-title" className="text-lg font-semibold">App information</h2><dl className="mt-5 space-y-5 text-sm leading-6">
+        <div><dt className="font-semibold">Currency</dt><dd className="text-muted">Indian Rupee (INR · ₹). Amounts are stored in integer paise. Reporting dates use Asia/Kolkata.</dd></div>
+        <div><dt className="font-semibold">Microphone permission</dt><dd className="text-muted">{microphone}</dd><dd className="mt-1 text-xs text-muted">Opening Profile does not request microphone access. Use the microphone button to record.</dd></div>
+        <div><dt className="font-semibold">AI availability</dt><dd className="text-muted">{ai}</dd></div>
+      </dl></section>
+      <section className={card} aria-labelledby="privacy-title"><h2 id="privacy-title" className="text-lg font-semibold">Privacy</h2><div className="mt-4 space-y-3 text-sm leading-6 text-muted">
+        <p>Guest records are stored separately using this browser's HttpOnly guest cookie. Clearing that cookie loses access to those guest records. When cloud accounts are configured, signed-in records belong to your verified Supabase account. Guest data moves to an account only after explicit migration. Appearance stays browser-local.</p>
+        <p>Audio is temporarily held in memory for recording, playback and transcription. FinTrk does not persist raw recordings or transcripts. Microphone access is released when recording stops or the assistant closes.</p>
+        <p>When configured, the external AI provider Groq processes recorded audio for transcription and voice or text commands for interpretation. Provider processing is subject to its own privacy policies. Review proposals before saving transactions.</p>
+        <p>Resetting guest data deletes this guest's backend application data and FinTrk's local data. It does not revoke browser microphone permission or delete any data retained by an external provider. Manage microphone permission in your browser's site settings.</p>
+      </div></section>
+      {!authentication.user && <section className={card} aria-labelledby="reset-title"><h2 id="reset-title" className="text-lg font-semibold">Guest data</h2><p className="mt-3 text-sm leading-6 text-muted">Delete this guest's transactions, goals, contributions and profile from the backend, plus FinTrk's local data and appearance preference on this browser. Other guests are unaffected. This cannot be undone.</p><button type="button" onClick={() => { setMessage(''); setError(''); setConfirmReset(true) }} className="mt-5 min-h-11 rounded-control border border-error px-4 text-sm font-semibold text-error">Reset Guest Data</button></section>}
+    </div>
+    {confirmReset && <Modal title="Reset FinTrk guest data?" onClose={closeReset}><p className="text-sm leading-6 text-muted">This permanently deletes your current guest's transactions, goals, contributions and profile from the backend and clears FinTrk's local data on this browser. Other guests and applications are unaffected. No cloud account is deleted.</p><label className="mt-5 flex items-start gap-3 text-sm leading-6"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} className="mt-1" />I understand that this cannot be undone.</label>{error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}<div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={closeReset} className="min-h-11 rounded-control border border-line px-4 text-sm">Cancel</button><button type="button" disabled={!acknowledged || busy} onClick={reset} className="min-h-11 rounded-control bg-error px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Resetting…' : 'Confirm reset'}</button></div></Modal>}
+  </main>
+}
