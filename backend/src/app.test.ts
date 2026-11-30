@@ -66,3 +66,24 @@ test('packaged app keeps local guest access and supported text interpretation wi
   const speech = await guest.post('/api/voice/transcribe').expect(503)
   expect(speech.body.error).toContain('type your command instead')
 })
+
+test('trusted HTTPS proxy permits same-origin requests and issues secure HttpOnly guest cookies', async () => {
+  const server = createApp(readConfig({ TRUST_PROXY: '1' }))
+  const response = await request(server).get('/api/transactions')
+    .set('Host', 'fintrk.example').set('Origin', 'https://fintrk.example').set('X-Forwarded-Proto', 'https').expect(200)
+  expect(response.headers['set-cookie'][0]).toMatch(/HttpOnly/)
+  expect(response.headers['set-cookie'][0]).toMatch(/; Secure/)
+  expect(response.headers['set-cookie'][0]).toMatch(/SameSite=Strict/)
+  await request(server).post('/api/auth/code').set('Host', 'fintrk.example').set('Origin', 'https://fintrk.example')
+    .set('X-Forwarded-Proto', 'https').send({ email: 'test@example.com' }).expect(503)
+  await request(server).get('/api/transactions').set('Host', 'fintrk.example').set('Origin', 'https://other.example')
+    .set('X-Forwarded-Proto', 'https').expect(403)
+})
+
+test('direct hosting does not trust a forged forwarded protocol', async () => {
+  const server = createApp(readConfig({}))
+  await request(server).get('/api/transactions').set('Host', 'fintrk.example').set('Origin', 'https://fintrk.example')
+    .set('X-Forwarded-Proto', 'https').expect(403)
+  const response = await request(server).get('/api/transactions').set('X-Forwarded-Proto', 'https').expect(200)
+  expect(response.headers['set-cookie'][0]).not.toMatch(/; Secure/)
+})

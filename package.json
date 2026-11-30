@@ -1,0 +1,14 @@
+{
+  "name": "fintrk-regression",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm run build --prefix frontend && npm run build --prefix backend",
+    "test:e2e": "npm run build && playwright test",
+    "test:e2e:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1"
+  }
+}

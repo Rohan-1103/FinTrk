@@ -17,6 +17,7 @@ import { createAuthRouter } from './authRoutes.ts'
 export function createApp(config: ServerConfig = readConfig(), transcribe: TranscribeAudio = createGroqTranscriber(config), interpret: InterpretText = createGroqInterpreter(config), clock: () => Date = () => new Date(), database: Repository = createStorage(config, ':memory:'), authProvider?: AuthProvider, frontendDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url))) {
   const application = express()
   application.disable('x-powered-by')
+  if (config.TRUST_PROXY === '1') application.set('trust proxy', 1)
 
   application.get('/api/health', (_request, response) => {
     response.json({ status: 'ok' })

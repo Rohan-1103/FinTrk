@@ -75,7 +75,7 @@ export default function TransactionReview({ proposals, onSaved }: { proposals: T
   const inputClass = 'mt-1 min-h-11 w-full min-w-0 rounded-control border border-line bg-surface px-3 py-2 text-sm'
   return (
     <div className="mt-4 space-y-4">
-      <dl className="grid grid-cols-2 gap-3 rounded-control bg-secondary/50 p-3 text-xs">
+      <dl className="grid grid-cols-2 gap-3 rounded-control border border-line bg-surface p-3 text-xs">
         <div><dt>Proposed income</dt><dd className="mt-1 break-all text-base font-semibold text-success">{validTotals ? formatINR(Number(totals.income)) : '—'}</dd></div>
         <div><dt>Proposed expenses</dt><dd className="mt-1 break-all text-base font-semibold text-error">{validTotals ? formatINR(Number(totals.expense)) : '—'}</dd></div>
       </dl>

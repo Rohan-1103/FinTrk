@@ -4,6 +4,7 @@ services:
     ports:
       - "3000:3000"
     environment:
+      TRUST_PROXY: ${TRUST_PROXY:-0}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_TRANSCRIPTION_MODEL: ${GROQ_TRANSCRIPTION_MODEL:-whisper-large-v3-turbo}
       GROQ_INTERPRETATION_MODEL: ${GROQ_INTERPRETATION_MODEL:-qwen/qwen3.8-27b}

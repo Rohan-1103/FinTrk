@@ -19,3 +19,7 @@
 frontend/src/test
 backend/scripts
 backend/skills-lock.json
+.cache
+test-results
+playwright-report
+e2e

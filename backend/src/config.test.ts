@@ -32,6 +32,12 @@ test('supports a container listen address while retaining the development loopba
   expect(() => readConfig({ HOST: ' ' })).toThrow()
 })
 
+test('proxy trust is explicit and limited to one hop', () => {
+  expect(readConfig({}).TRUST_PROXY).toBe('0')
+  expect(readConfig({ TRUST_PROXY: '1', PORT: '10000' }).PORT).toBe(10000)
+  for (const TRUST_PROXY of ['true', '2', '']) expect(() => readConfig({ TRUST_PROXY })).toThrow()
+})
+
 test('allows a configurable transcription model and rejects an empty identifier', () => {
   expect(readConfig({ GROQ_TRANSCRIPTION_MODEL: 'whisper-large-v3' }).GROQ_TRANSCRIPTION_MODEL).toBe('whisper-large-v3')
   expect(() => readConfig({ GROQ_TRANSCRIPTION_MODEL: ' ' })).toThrow()

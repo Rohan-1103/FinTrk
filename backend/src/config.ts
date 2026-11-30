@@ -9,6 +9,7 @@ function publicKey(value: string) {
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().trim().min(1).default('127.0.0.1'),
+  TRUST_PROXY: z.enum(['0', '1']).default('0'),
   DATABASE_PATH: z.string().trim().min(1).default('fintrk.sqlite'),
   SUPABASE_URL: optionalText,
   SUPABASE_ANON_KEY: optionalText,

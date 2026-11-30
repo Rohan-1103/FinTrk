@@ -58,6 +58,7 @@ Use Node.js 24 or newer. Install dependencies from the repository root:
 npm ci --prefix shared
 npm ci --prefix backend
 npm ci --prefix frontend
+npm ci
 ```
 
 Run these in separate terminals:
@@ -106,6 +107,37 @@ After Docker startup without credentials:
 6. Check `/api/not-implemented` and `/assets/missing.js` return 404 instead of the React document. Confirm Profile allows guest access without Supabase.
 
 Backend tests use isolated local databases and mocked external services; they do not send real email. Follow the separate cloud verification procedures above when enabling Supabase.
+
+### Browser regression tests
+
+After installing the dependencies above, install Playwright Chromium and run:
+
+```sh
+npx playwright install chromium
+npm run test:e2e
+npm run test:e2e:report
+```
+
+On Linux CI, use `npx playwright install --with-deps chromium`. If C: is nearly full on Windows, set `$env:PLAYWRIGHT_BROWSERS_PATH="$PWD\.cache\ms-playwright"` in PowerShell before both the install and test commands to place browsers on the repository's drive.
+
+The suite builds both projects and launches the real production server on port 4173 with a temporary SQLite database and all provider credentials explicitly cleared. Do not run against a real financial database. Tests cover 360px, 768px and 1440px Chromium viewports, actual API persistence and guest isolation. Voice tests use a synthetic browser microphone and mocked transcription/interpretation HTTP responses; they do not contact Groq or validate real recognition quality. Accessibility checks use axe and keyboard interactions; screenshots and the HTML report are generated locally in ignored test-output directories. No automatic retries hide failures.
+
+See [REGRESSION_REPORT.md](REGRESSION_REPORT.md) for the actual SPEC 19 results, fixes, verification scope and remaining limitations.
+
+## Render deployment preparation
+
+This repository is prepared for a **Docker Web Service**, serving React and `/api` from one HTTPS origin. These instructions do not claim an actual Render deployment has been performed.
+
+1. In Render, choose **New → Web Service**, connect GitHub, and grant Render access to the private `Rohan-1103/FinTrk` repository. Select branch `main` and runtime **Docker**. Keep the root directory empty (repository root), Docker build context `.`, and Dockerfile path `./Dockerfile`.
+2. Keep the image's default start command (`node dist/server.js` from `/app/backend`). Set the health check path to **`/api/health`**. Express binds to `HOST=0.0.0.0` from the Docker image and reads Render's `PORT`; the container health check uses the same variable. Docker Compose is for local startup and is not run by Render.
+3. Set **`TRUST_PROXY=1`** in Render's runtime environment. This trusts the immediate HTTPS reverse proxy so same-origin API requests and Secure cookies work after TLS termination. Leave it `0` for direct local HTTP. Do not enable proxy trust when the app can be reached through untrusted direct ingress or a different proxy topology without reviewing forwarded-header handling.
+4. For **SQLite**, leave all Supabase variables absent and attach a **persistent disk** mounted at `/app/data`. Set `DATABASE_PATH=/app/data/fintrk.sqlite` (already the Docker default). Use a paid service plan that supports persistent disks and one instance; do not deploy durable SQLite records on an ephemeral filesystem. Confirm the disk is writable by the container's non-root `node` user. Back up the database and its WAL consistently before maintenance. Existing local development records are not uploaded automatically.
+5. Alternatively, configure the three Supabase storage variables and apply the migrations as described above. Cloud mode does not need a SQLite disk. Use `SUPABASE_SERVICE_ROLE_KEY` only if enabling accounts, and configure SMTP and code templates per `backend/AUTH.md`. Configure the production HTTPS Site URL in Supabase. FinTrk uses typed email codes, not a redirect callback. With a supported diskless plan, understand the host's sleep/cold-start and resource limits.
+6. Optionally add `GROQ_API_KEY` and model overrides as runtime secrets. Do not add keys to Docker build arguments, `VITE_` variables, Git or the frontend. Render settings are independent of local `.env` files, which are excluded from the image.
+7. Deploy through Render when ready. Watch its build/start logs for successful startup, then open `https://<your-service>.onrender.com/api/health` and confirm `{"status":"ok"}`. Directly open `/transactions`, `/goals` and `/profile` and verify navigation. Inspect the guest cookie in browser developer tools: **HttpOnly, Secure, SameSite=Strict** on HTTPS.
+8. Perform the manual verification above, including cancellation and a record surviving a Render restart/redeploy in the same browser. Try a second browser profile to verify isolation. If enabling Groq or Supabase, run the documented live-provider checks separately; automated mocks do not establish live provider availability. No credentials are required to evaluate manual entry and supported English text commands.
+
+Render references: [Docker deployments](https://render.com/docs/docker), [web service port binding](https://render.com/docs/web-services#port-binding), [persistent disk requirements and restrictions](https://render.com/docs/disks). A disk-backed service has deployment/scaling constraints; review those before selecting a plan.
 
 ## Prototype limitations
 

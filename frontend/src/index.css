@@ -64,7 +64,8 @@
 }
 
 :root[data-theme='dark'] .recharts-cartesian-axis-tick-value {
-  fill: var(--muted);
+  /* Recharts supplies an inline fill; keep labels readable on dark surfaces. */
+  fill: var(--muted) !important;
 }
 
 body {

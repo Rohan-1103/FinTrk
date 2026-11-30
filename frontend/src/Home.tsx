@@ -65,7 +65,7 @@ export default function Home() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 id="try-title" className="text-lg font-semibold tracking-tight">Your next expense starts with a word.</h2>
-              <p className="mt-1.5 text-sm leading-6 text-muted">Record, review and confirm your transactions. You stay in control of what gets saved.</p>
+          <p className="mt-1.5 text-sm leading-6 text-ink">Record, review and confirm your transactions. You stay in control of what gets saved.</p>
             </div>
             <button type="button" aria-haspopup="dialog" onClick={openAssistant} className="flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-control bg-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary/90">
               <Mic size={18} aria-hidden="true" /> Try speaking <ArrowUpRight size={16} aria-hidden="true" />
