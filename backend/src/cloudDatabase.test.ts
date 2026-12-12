@@ -40,6 +40,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync(new URL('../migrations/009_notifications.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/010_google_sheets.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/011_offline_sync.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/012_preferences_and_recurring_backfill.sql',import.meta.url),'utf8'))
 },30_000)
 afterAll(async () => { await pg.close() })
 
@@ -57,7 +58,7 @@ const transport: typeof fetch = async (_url,options) => {
     const result = await pg.transaction(async tx => {
       await tx.exec('set local role authenticated')
       await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)])
-      return (await tx.query<{ result: unknown }>(String(_url).endsWith('/fintrk_offline') ? 'select public.fintrk_offline($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_confirm_mutation') ? 'select public.fintrk_confirm_mutation($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_sheets')?'select public.fintrk_sheets($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_notifications')?'select public.fintrk_notifications($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_recurring')?'select public.fintrk_recurring($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_plan')?'select public.fintrk_plan($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_budget')?'select public.fintrk_budget($1,$2::jsonb) as result':'select public.fintrk_execute($1,$2::jsonb) as result',[payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
+      return (await tx.query<{ result: unknown }>(String(_url).endsWith('/fintrk_profile') ? 'select public.fintrk_profile($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_recurring_review') ? 'select public.fintrk_recurring_review($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_offline') ? 'select public.fintrk_offline($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_confirm_mutation') ? 'select public.fintrk_confirm_mutation($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_sheets')?'select public.fintrk_sheets($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_notifications')?'select public.fintrk_notifications($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_recurring')?'select public.fintrk_recurring($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_plan')?'select public.fintrk_plan($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_budget')?'select public.fintrk_budget($1,$2::jsonb) as result':'select public.fintrk_execute($1,$2::jsonb) as result',[payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
     })
     return new Response(JSON.stringify(result),{ headers: { 'Content-Type': 'application/json' } })
   } catch (error) {
@@ -743,3 +744,47 @@ test('SPEC 32 offline cascade deletion rejects newly linked refunds before any d
  await apply({...deletion,expectedRefunds:[refund]}).expect(200)
  expect((await first.get('/api/transactions')).body).toEqual([])
 })
+
+
+test('profile appearance persists across independent authenticated sessions, partial updates and sign-out while remaining owner-isolated',async()=>{
+ const {first,second,users,login}=await accountFixture();await login(first);await login(second,users[1].email)
+ expect((await first.patch('/api/profile').send({appearance:'light'}).expect(200)).body.appearance).toBe('light')
+ await first.patch('/api/profile').send({voiceLanguage:'Hindi'}).expect(200)
+ expect((await first.get('/api/profile').expect(200)).body).toMatchObject({appearance:'light',voiceLanguage:'Hindi'})
+ expect((await second.get('/api/profile').expect(200)).body.appearance).toBeUndefined()
+ await first.patch('/api/profile').send({appearance:'invalid'}).expect(400)
+ await first.post('/api/auth/sign-out').send({}).expect(200)
+ await login(second,users[0].email)
+ expect((await second.get('/api/profile').expect(200)).body.appearance).toBe('light')
+})
+
+test('cloud recurring backfill atomically excludes its source, enforces reviewed counts and deduplicates retries',async()=>{
+ const {first,second,users,login}=await accountFixture();await login(first);await login(second,users[1].email)
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()),start=new Date(Date.parse(today+'T00:00Z')-2*86400000).toISOString().slice(0,10)
+ const original=transaction({dateTime:start+'T12:00:00+05:30'})
+ await first.post('/api/transactions').send(original).expect(201)
+ const rule={id:randomUUID(),description:original.description,type:original.type,amountPaise:original.amountPaise,category:original.category,paymentMethod:original.paymentMethod,frequency:'daily',startDate:start,nextDate:start,endDate:null,status:'active',subscription:false,sourceTransactionId:original.id}
+ const change={operation:'rule',requestId:randomUUID(),confirmation:'SAVE_RECURRING_RULE',expected:null,rule,history:{choice:'backfill',throughDate:today,count:2}}
+ await first.post('/api/recurring/change').send({...change,history:{...change.history,count:3}}).expect(409)
+ expect((await first.get('/api/recurring')).body.rules).toEqual([])
+ await second.post('/api/recurring/change').send(change).expect(404)
+ const applied=await first.post('/api/recurring/change').send(change).expect(200)
+ expect(applied.body.occurrences).toHaveLength(3);expect(applied.body.occurrences.every((item:{status:string})=>item.status==='confirmed')).toBe(true)
+ await first.post('/api/recurring/change').send(change).expect(200)
+ const records=(await first.get('/api/transactions').expect(200)).body
+ expect(records).toHaveLength(3);expect(records.filter((item:{id:string})=>item.id===original.id)).toHaveLength(1)
+ expect(records.every((item:{dateTime:string})=>new Date(item.dateTime)<=new Date(today+'T23:59:59+05:30'))).toBe(true)
+ expect((await second.get('/api/transactions')).body).toEqual([])
+})
+
+test('cloud backfill commits more than one transaction-service batch without truncating history',async()=>{
+ const {first,login}=await accountFixture();await login(first)
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()),start=new Date(Date.parse(today+'T00:00Z')-500*86400000).toISOString().slice(0,10)
+ const rule={id:randomUUID(),description:'Daily history',type:'expense',amountPaise:10000,category:'Other',paymentMethod:'Cash',frequency:'daily',startDate:start,nextDate:start,endDate:today,status:'active',subscription:false,sourceTransactionId:null}
+ const change={operation:'rule',requestId:randomUUID(),confirmation:'SAVE_RECURRING_RULE',expected:null,rule,history:{choice:'backfill',throughDate:today,count:501}}
+ const state=(await first.post('/api/recurring/change').send(change).expect(200)).body
+ expect(state.occurrences).toHaveLength(501);expect(state.rules[0].nextDate).toBeNull()
+ await first.post('/api/recurring/change').send(change).expect(200)
+ const records=(await first.get('/api/transactions').expect(200)).body
+ expect(records).toHaveLength(501);expect(new Set(records.map((record:{id:string})=>record.id)).size).toBe(501)
+},30000)

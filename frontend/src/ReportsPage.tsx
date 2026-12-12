@@ -5,7 +5,7 @@ import {guestRequest} from './guestApi'
 import {formatINR} from './transactionModel'
 import Modal from './Modal'
 const control='mt-2 block min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm'
-const button='min-h-11 rounded-control border border-line px-4 text-sm font-semibold text-primary disabled:opacity-50'
+const button='min-h-11 rounded-full border border-line px-4 text-sm font-semibold text-primary disabled:opacity-50'
 export default function ReportsPage(){
  const today=reportingDate(new Date()),[kind,setKind]=useState<ReportPeriod['type']>('monthly'),[month,setMonth]=useState(today.slice(0,7)),[year,setYear]=useState(today.slice(0,4)),[start,setStart]=useState(`${today.slice(0,7)}-01`),[end,setEnd]=useState(today),[report,setReport]=useState<FinancialReport|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmation,setConfirmation]=useState(false),[acknowledged,setAcknowledged]=useState(false)
  const generation=useRef(0),downloadLock=useRef(false),close=useCallback(()=>setConfirmation(false),[])

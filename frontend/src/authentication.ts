@@ -4,13 +4,14 @@ import { z } from 'zod'
 import { guestRequest } from './guestApi'
 import { invalidateTransactions } from './transactionStorage'
 import { invalidateGoals } from './goalStorage'
-import { invalidatePreferences } from './preferences'
+import { invalidatePreferences, refreshPreferences, forgetAccountAppearance } from './preferences'
 
 const userSchema = z.object({ id: z.string().uuid(),email: z.string().email() })
 const sessionSchema = z.object({ enabled: z.boolean(),user: userSchema.nullable(),canMigrateGuest: z.boolean() })
 let state = { initialized: false,enabled: false,user: null as z.infer<typeof userSchema> | null,canMigrateGuest: false,error: '',notice: '',epoch: 0 }
 const listeners = new Set<() => void>()
 let refreshing: Promise<void> | null = null
+let identityGeneration=0
 const emit = () => listeners.forEach(listener => listener())
 function clearData() { invalidateTransactions(); invalidateGoals(); invalidatePreferences() }
 export function useAuthentication() { return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener) } },() => state) }
@@ -26,11 +27,15 @@ export function refreshAuthentication() {
       return Promise.resolve()
     }
   }
-  refreshing = guestRequest('/auth/session').then(data => {
+  const identity=identityGeneration
+  refreshing = guestRequest('/auth/session').then(async data => {
+    if(identity!==identityGeneration)return
     const next = sessionSchema.parse(data)
     const changed = state.user?.id !== next.user?.id || Boolean(state.error)
     setOfflineAccount(next.user)
     if (changed) clearData()
+    if(changed||!state.initialized)await refreshPreferences().catch(()=>undefined)
+    if(identity!==identityGeneration)return
     state = { ...state,...next,initialized: true,notice: next.enabled !== state.enabled ? '' : state.notice,error: '',epoch: state.epoch+(changed ? 1 : 0) }; emit()
     if(next.user)void synchronizeOffline()
   }).catch(() => {
@@ -44,7 +49,9 @@ export function refreshAuthentication() {
   return refreshing
 }
 async function changedIdentity(notice: string,user: z.infer<typeof userSchema> | null = state.user) {
-  setOfflineAccount(user); clearData(); state = { ...state,user,error: '',notice,epoch: state.epoch+1 }; emit()
+  identityGeneration++;setOfflineAccount(user); clearData(); state = { ...state,user,initialized:false,error: '',notice,epoch: state.epoch+1 }; emit()
+  // Let an obsolete session check finish before starting the new owner's check.
+  if(refreshing)await refreshing
   await refreshAuthentication()
 }
 export async function sendSignInCode(email: string) {
@@ -68,7 +75,7 @@ export async function sendDeletionCode() {
 export async function deleteAccount(code: string) {
   const deletedUserId=offlineAccount()?.id
   z.object({ deleted: z.literal(true) }).parse(await guestRequest('/auth/account',{ method: 'DELETE',body: JSON.stringify({ confirmation: 'DELETE_ACCOUNT',code }) }))
-  try {if(deletedUserId)await eraseOfflineAccount(deletedUserId,true)}
+  try {if(deletedUserId){try{forgetAccountAppearance(deletedUserId)}catch{/* Browser storage may be blocked; still erase IndexedDB. */}await eraseOfflineAccount(deletedUserId,true)}}
   finally {await changedIdentity('Account deleted. You can continue using FinTrk as a guest.',null)}
 }
 
@@ -78,7 +85,7 @@ window.addEventListener('storage',event=>{
   if(event.key!=='fintrk.offline-account'&&event.key!==null)return
   const selected=restoreOfflineAccount()
   if(selected?.id===state.user?.id)return
-  setOfflineAccount(null,false);clearData()
+  identityGeneration++;setOfflineAccount(null,false);clearData()
   state={...state,user:null,initialized:false,error:'',notice:'Account changed in another tab. Verify your session to continue.',epoch:state.epoch+1};emit()
   if(navigator.onLine!==false)void refreshAuthentication()
 })

@@ -91,8 +91,8 @@ export default function TransactionsPage() {
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Your everyday money</p>
           <h1 className="text-3xl font-semibold tracking-tight">Transactions</h1>
-          <Link to="/reports" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline">Reports and Export</Link>
-          <p className="mt-3 text-sm leading-6 text-muted">Keep a record of what comes in and what goes out.</p>
+          <Link to="/reports" className="mt-3 inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm font-semibold text-primary">Reports and Export</Link>
+
         </div>
         <button type="button" disabled={Boolean(storageError)} onClick={() => setDialog({ kind: 'entry' })} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50"><Plus size={18} aria-hidden="true" />Add transaction</button>
       </div>

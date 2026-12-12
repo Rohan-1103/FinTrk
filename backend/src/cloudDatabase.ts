@@ -1,6 +1,6 @@
 import {notificationPreferencesSchema,notificationStateSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
 import {reportingDate} from '@fintrk/transactions/financialCalculations'
-import {recurringStateSchema,recurringChangeSchema,generateRecurring,validateRecurringRule,changeRecurringDraft} from '@fintrk/transactions/recurring'
+import {recurringStateSchema,recurringChangeSchema,prepareRecurringCreation,generateRecurring,validateRecurringRule,changeRecurringDraft} from '@fintrk/transactions/recurring'
 import type {RecurringState} from '@fintrk/transactions/recurring'
 import { createHmac,createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
@@ -111,7 +111,18 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
       throw new DatabaseConflict('Recurring rules changed. Refresh before synchronizing.')
     },
     changeRecurring:async(guest,input)=>{
-      const value=recurringChangeSchema.parse(input),state=await recurringState(guest)
+      const value=recurringChangeSchema.parse(input)
+      if(value.operation==='rule'&&value.history){
+        const replay=await execute(guest,'receipt',{input:value},'fintrk_recurring_review')
+        if(replay)return output(recurringStateSchema,replay)
+        if(value.expected)throw new DatabaseInvalid('Backfill choices apply only to new recurring rules.')
+        const rule=compute(()=>validateRecurringRule(value.rule,null,false,!!value.rule.endDate&&value.rule.endDate<reportingDate(clock()))),records=rule.sourceTransactionId?output(transactionsSchema,await execute(guest,'list')):[]
+        const source=records.find(record=>record.id===rule.sourceTransactionId)
+        if(rule.sourceTransactionId&&!source)throw new DatabaseNotFound('Source transaction not found.')
+        const plan=compute(()=>prepareRecurringCreation(rule,value.history!,clock(),source))
+        return output(recurringStateSchema,await execute(guest,'apply',{input:value,plan},'fintrk_recurring_review'))
+      }
+      const state=await recurringState(guest)
       const after=compute(()=>value.operation==='rule'?validateRecurringRule(value.rule,value.expected,state.occurrences.some(item=>item.ruleId===value.rule.id)):changeRecurringDraft(value,clock()))
       return output(recurringStateSchema,await execute(guest,'change',{input:value,after},'fintrk_recurring'))
     },
@@ -148,7 +159,7 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     deleteGoal: async (guest,id) => output(goalStateSchema,await execute(guest,'deleteGoal',{ id: uuid.parse(id) },'fintrk_budget')),
     contribute: async (guest,contribution) => output(goalStateSchema,await execute(guest,'contribute',{ contribution: contributionSchema.parse(contribution) },'fintrk_plan')),
     getProfile: async guest => output(profileSchema,await execute(guest,'getProfile')),
-    updateProfile: async (guest,patch) => output(profileSchema,await execute(guest,'updateProfile',{ patch: profileSchema.partial().parse(patch) })),
+    updateProfile: async (guest,patch) => output(profileSchema,await execute(guest,'updateProfile',{ patch: profileSchema.partial().parse(patch) },patch.appearance!==undefined?'fintrk_profile':'fintrk_execute')),
     resetGuest: async guest => { output(z.literal(true),await execute(guest,'resetGuest',{},'fintrk_notifications')) },
   }
 }

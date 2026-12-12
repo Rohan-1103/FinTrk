@@ -8,10 +8,19 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script>
+      try {
+        const owner=JSON.parse(localStorage.getItem('fintrk.offline-account')||'null')?.id;
+        const cached=(owner&&localStorage.getItem('fintrk.appearance.account.'+owner))||localStorage.getItem('fintrk.appearance');
+        const choice=JSON.parse(cached||'"system"');
+        const theme=choice==='dark'||choice==='system'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+        document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;document.documentElement.style.backgroundColor='var(--background, '+(theme==='dark'?'#111a16':'#f7f8f5')+')';
+      } catch {}
+    </script>
     <title>FinTrk</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p role="status" style="padding:24px;font-family:system-ui">Opening FinTrk…</p></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

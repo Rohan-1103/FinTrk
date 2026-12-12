@@ -1,6 +1,6 @@
 import {createFinancialReport,reportPeriodSchema} from '@fintrk/transactions/reports'
 import {defaultNotificationPreferences,notificationPreferencesSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
-import {recurringChangeSchema,generateRecurring,changeRecurringDraft,validateRecurringRule,type RecurringState} from '@fintrk/transactions/recurring'
+import {recurringChangeSchema,generateRecurring,changeRecurringDraft,prepareRecurringCreation,validateRecurringRule,type RecurringState} from '@fintrk/transactions/recurring'
 import { vi } from 'vitest'
 import type { Transaction } from '../transactionModel'
 import { defaultProfile, type Profile, type GoalState } from '@fintrk/transactions'
@@ -149,7 +149,7 @@ export const recurringRequest=vi.fn(async(url:string,options:RequestInit={})=>{
   const change=recurringChangeSchema.parse(JSON.parse(String(options.body))),key=`recurring:${change.requestId}`,hash=JSON.stringify(change),receipt=transactionApi.requests.get(key)
   if(receipt&&receipt!==hash)return response({error:'Conflicting recurring retry'},409)
   if(!receipt){
-   if(change.operation==='rule'){const before=recurringApi.state.rules.find(rule=>rule.id===change.rule.id)??null;if(canonical(before)!==canonical(change.expected))return response({error:'Recurring rule changed'},409);const rule=validateRecurringRule(change.rule,before,recurringApi.state.occurrences.some(item=>item.ruleId===change.rule.id));if(before)recurringApi.state.rules=recurringApi.state.rules.map(item=>item.id===rule.id?rule:item);else recurringApi.state.rules.push(rule)}
+   if(change.operation==='rule'){const before=recurringApi.state.rules.find(rule=>rule.id===change.rule.id)??null;if(canonical(before)!==canonical(change.expected))return response({error:'Recurring rule changed'},409);const rule=validateRecurringRule(change.rule,before,recurringApi.state.occurrences.some(item=>item.ruleId===change.rule.id));const plan=change.history?prepareRecurringCreation(rule,change.history,new Date(),transactionApi.records.find(item=>item.id===rule.sourceTransactionId)):null;if(before)recurringApi.state.rules=recurringApi.state.rules.map(item=>item.id===rule.id?rule:item);else recurringApi.state.rules.push(plan?.rule??rule);if(plan){transactionApi.records.push(...plan.records);recurringApi.state.occurrences.push(...plan.occurrences)}}
    else{const index=recurringApi.state.occurrences.findIndex(item=>item.ruleId===change.expected.ruleId&&item.dueDate===change.expected.dueDate);if(index<0||canonical(recurringApi.state.occurrences[index])!==canonical(change.expected))return response({error:'Recurring draft changed'},409);const after=changeRecurringDraft(change,new Date());if(change.operation==='confirm')transactionApi.records.push(after.draft);recurringApi.state.occurrences[index]=after}
    transactionApi.requests.set(key,hash)
   }

@@ -1,3 +1,4 @@
+import {compactTooltipProps} from './chartConfig'
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react'
 import {Link,useLocation} from 'react-router-dom'
 import {Bar,BarChart,CartesianGrid,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
@@ -27,7 +28,7 @@ function DataChart({title,data,series,line=false,horizontal=false,unit='money',o
  const pairedValues=series.some(item=>item.key==='current')&&series.some(item=>item.key==='previous')
  const hasValues=data.some(row=>series.some(item=>typeof row[item.key]==='number'&&row[item.key]!==0))
  const choose=(entry:unknown,key:string)=>{const payload=(entry as {payload?:Row})?.payload;if(payload)onSelect?.(payload,key)}
- const axes=<><CartesianGrid stroke="var(--border)" vertical={false}/><XAxis type={horizontal?'number':'category'} dataKey={horizontal?undefined:'label'} tickFormatter={horizontal?tick:short} minTickGap={25} tick={{fontSize:10,fill:'var(--muted)'}}/><YAxis type={horizontal?'category':'number'} dataKey={horizontal?'label':undefined} tickFormatter={horizontal?short:tick} width={horizontal?95:65} tick={{fontSize:10,fill:'var(--muted)'}}/><Tooltip labelFormatter={(label,payload)=>`${label}${payload[0]?.payload?.previousLabel?` · Previous: ${payload[0].payload.previousLabel}`:''}`} formatter={value=>format(value)} contentStyle={{background:'var(--surface)',borderColor:'var(--border)',borderRadius:12,color:'var(--text)'}}/></>
+ const axes=<><CartesianGrid stroke="var(--border)" vertical={false}/><XAxis type={horizontal?'number':'category'} dataKey={horizontal?undefined:'label'} tickFormatter={horizontal?tick:short} minTickGap={25} tick={{fontSize:10,fill:'var(--muted)'}}/><YAxis type={horizontal?'category':'number'} dataKey={horizontal?'label':undefined} tickFormatter={horizontal?short:tick} width={horizontal?95:65} tick={{fontSize:10,fill:'var(--muted)'}}/><Tooltip {...compactTooltipProps} labelFormatter={(label,payload)=>`${label}${payload[0]?.payload?.previousLabel?` · Previous: ${payload[0].payload.previousLabel}`:''}`} formatter={value=>format(value)}/></>
  const chartData=data.slice(0,horizontal?15:data.length)
  return <>
   <ul aria-label={`${title} legend`} className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">{series.map(item=><li key={item.key} className="flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-full" style={{background:item.color}}/>{item.label}</li>)}</ul>

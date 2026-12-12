@@ -5,7 +5,7 @@ test('SPEC 32 offline manual entry and editing survive a browser restart and syn
  test.setTimeout(90000)
  const profile=testInfo.outputPath('offline-profile');await mkdir(profile,{recursive:true})
  const identity={id:'32a00000-0000-4000-8000-000000000001',email:'rohangoswami1134@gmail.com'}
- let records=[],fail=true
+ let records=[],fail=true,blockSync=true,releaseSync
  const receipts=new Set(),attempts=[]
  async function launch(){
    const context=await chromium.launchPersistentContext(profile,{headless:true,viewport:testInfo.project.use.viewport,baseURL:'http://127.0.0.1:4173'})
@@ -15,6 +15,7 @@ test('SPEC 32 offline manual entry and editing survive a browser restart and syn
      if(path==='/api/auth/session')return json({enabled:true,user:identity,canMigrateGuest:false})
      if(path==='/api/transactions/sync'){
        const op=route.request().postDataJSON();attempts.push(op.operationId)
+       if(blockSync)await new Promise(resolve=>{releaseSync=resolve})
        if(!receipts.has(op.operationId)){
          receipts.add(op.operationId)
          if(op.kind==='create')records.push(op.transaction)
@@ -37,28 +38,34 @@ test('SPEC 32 offline manual entry and editing survive a browser restart and syn
    await expect(page.getByRole('button',{name:'Add transaction',exact:true})).toBeEnabled()
    await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))})
    await context.setOffline(true)
-   await expect(page.getByLabel('Synchronization')).toContainText('Offline')
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/Offline/)
    await page.getByRole('button',{name:'Add transaction',exact:true}).click()
    await page.getByLabel('Amount (₹)').fill('125')
    await page.getByLabel('Description',{exact:true}).fill('Restart lunch')
    await page.getByLabel('Category',{exact:true}).selectOption('Food & Drink')
    await page.getByRole('button',{name:'Save transaction',exact:true}).click()
    await expect(page.getByRole('dialog')).toHaveCount(0)
-   await expect(page.getByLabel('Synchronization')).toContainText('1 pending change')
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/1 pending change/)
    await context.close()
    context=await launch();await context.setOffline(true)
    page=await context.newPage();await page.goto('/transactions')
    await expect(page.getByText('Restart lunch',{exact:true})).toBeVisible()
-   await expect(page.getByLabel('Synchronization')).toContainText('1 pending change')
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/1 pending change/)
    await page.getByRole('button',{name:/Edit Restart lunch/}).click()
    await page.getByLabel('Amount (₹)').fill('150')
    await page.getByRole('button',{name:'Save transaction',exact:true}).click()
-   await expect(page.getByLabel('Synchronization')).toContainText('2 pending changes')
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/2 pending changes/)
    await context.setOffline(false)
-   await expect(page.getByLabel('Synchronization')).toContainText('Synchronization failed')
+   const sync=page.getByRole('button',{name:'Sync',exact:true})
+   await expect(sync).toHaveAttribute('aria-busy','true')
+   await expect(sync.locator('svg')).toHaveAttribute('data-state','syncing')
+   await expect(sync.locator('svg')).toHaveCSS('animation-name','spin')
+   await expect.poll(()=>typeof releaseSync).toBe('function')
+   blockSync=false;releaseSync()
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/Synchronization failed/)
    expect(records).toHaveLength(1)
-   fail=false;await page.getByRole('button',{name:'Sync Now'}).click()
-   await expect(page.getByLabel('Synchronization')).toContainText('No pending changes')
+   fail=false;await page.getByRole('button',{name:'Sync',exact:true}).click()
+   await expect(page.getByRole('button',{name:'Sync',exact:true})).toHaveAttribute('title',/No pending changes/)
    expect(records).toHaveLength(1);expect(records[0].amountPaise).toBe(15000)
    expect(attempts[0]).toBe(attempts[1]);expect(receipts.size).toBe(2)
  }finally{await context.close()}

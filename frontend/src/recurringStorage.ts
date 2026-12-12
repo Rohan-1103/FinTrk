@@ -7,6 +7,6 @@ export async function syncRecurring(){const state=recurringStateSchema.parse(awa
 export async function saveRecurring(input:RecurringChange){
  const value=recurringChangeSchema.parse(input),state=recurringStateSchema.parse(await guestRequest('/recurring/change',{method:'POST',body:JSON.stringify(value)}))
  window.dispatchEvent(new Event(recurringEvent))
- if(value.operation==='confirm')await refreshTransactions()
+ if(value.operation==='confirm'||value.operation==='rule'&&value.history?.choice==='backfill')await refreshTransactions()
  return state
 }

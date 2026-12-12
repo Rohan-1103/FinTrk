@@ -1,7 +1,7 @@
 import {transactionSchema,categories,paymentMethods,type Transaction} from './index.ts'
 import {reportingDate} from './financialCalculations.ts'
-export {recurringDay,recurringRuleSchema,recurringOccurrenceSchema,recurringStateSchema,recurringChangeSchema,type RecurringRule,type RecurringOccurrence,type RecurringState,type RecurringChange} from './index.ts'
-import {recurringDay,recurringRuleSchema,type RecurringRule,type RecurringOccurrence,type RecurringState,type RecurringChange} from './index.ts'
+export {recurringDay,recurringRuleSchema,recurringOccurrenceSchema,recurringStateSchema,recurringChangeSchema,type RecurringRule,type RecurringOccurrence,type RecurringState,type RecurringChange,type RecurringHistory} from './index.ts'
+import {recurringDay,recurringRuleSchema,type RecurringRule,type RecurringOccurrence,type RecurringState,type RecurringChange,type RecurringHistory} from './index.ts'
 const days=86400000
 function dateAt(rule:RecurringRule,index:number){
  const start=new Date(`${rule.startDate}T00:00Z`)
@@ -21,10 +21,10 @@ export function nextRecurringDate(rule:RecurringRule,bound:string):string|null{
  return rule.endDate&&date>rule.endDate?null:date
 }
 export const dayAfter=(date:string)=>new Date(Date.parse(`${date}T00:00Z`)+days).toISOString().slice(0,10)
-export function validateRecurringRule(rule:RecurringRule,before:RecurringRule|null,hasOccurrences=false){
+export function validateRecurringRule(rule:RecurringRule,before:RecurringRule|null,hasOccurrences=false,allowEnded=false){
  const value=recurringRuleSchema.parse(rule)
  if(value.nextDate&&nextRecurringDate(value,value.nextDate)!==value.nextDate)throw new RangeError('Next expected date must be on the anchored recurrence schedule.')
- if(!before&&!value.nextDate)throw new RangeError('Choose a next expected occurrence.')
+ if(!before&&!value.nextDate&&!allowEnded)throw new RangeError('Choose a next expected occurrence.')
  if(before){
   if(before.id!==value.id||before.sourceTransactionId!==value.sourceTransactionId)throw new RangeError('Keep the rule identity and source transaction.')
   if(hasOccurrences&&(value.startDate!==before.startDate||value.frequency!==before.frequency))throw new RangeError('Started schedules retain their start date and frequency. Archive and create a new rule for a different schedule.')
@@ -73,4 +73,34 @@ export function subscriptionSummary(rules:readonly RecurringRule[],now:Date,occu
  }
  if(total>BigInt(Number.MAX_SAFE_INTEGER))throw new RangeError('Expected subscription total exceeds the supported amount range.')
  return {subscriptions,amountPaise:Number(total),count,start,end}
+}
+
+
+export function recurringHistoryPreview(rule:RecurringRule,throughDate:string,source?:Transaction){
+ recurringDay.parse(throughDate)
+ if(rule.sourceTransactionId && (!source||source.id!==rule.sourceTransactionId||source.deletedAt||source.refundOf))throw new RangeError('Load and review the source transaction before backfilling this rule.')
+ const dates:string[]=[]
+ let date=nextRecurringDate(rule,rule.startDate)
+ while(date&&date<=throughDate){
+  if(dates.length>=5000)throw new RangeError('This backfill exceeds 5,000 occurrences. Choose a later start date; nothing has been created.')
+  dates.push(date);date=nextRecurringDate(rule,dayAfter(date))
+ }
+ const sourceDate=source?reportingDate(source.dateTime):null
+ return {dates,sourceDate,count:dates.filter(date=>date!==sourceDate).length}
+}
+
+export function prepareRecurringCreation(rule:RecurringRule,history:RecurringHistory,now:Date,source?:Transaction){
+ const today=reportingDate(now)
+ if(history.throughDate!==today)throw new RangeError('The date changed. Review the backfill count again before confirming.')
+ const preview=history.choice==='backfill'?recurringHistoryPreview(rule,today,source):{dates:[],sourceDate:null,count:0}
+ if(preview.count!==history.count)throw new RangeError('The number of previous transactions changed. Review the count again before confirming.')
+ const records:Transaction[]=[],occurrences:RecurringOccurrence[]=[]
+ for(const dueDate of preview.dates){
+  const draft=source&&dueDate===preview.sourceDate?source:transactionSchema.parse({id:crypto.randomUUID(),type:rule.type,amountPaise:rule.amountPaise,description:rule.description,category:rule.category,paymentMethod:rule.paymentMethod,dateTime:`${dueDate}T12:00:00+05:30`,source:'manual',timePrecision:'day'})
+  if(draft!==source)records.push(draft)
+  occurrences.push({ruleId:rule.id,dueDate,status:'confirmed',draft,transactionId:draft.id})
+ }
+ const bound=history.choice==='backfill'?dayAfter(today):today
+ const nextDate=nextRecurringDate(rule,rule.nextDate&&rule.nextDate>bound?rule.nextDate:bound)
+ return {rule:{...rule,nextDate},records,occurrences}
 }

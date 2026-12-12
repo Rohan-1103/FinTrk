@@ -35,7 +35,7 @@ test('recurring rule review, draft editing and separate completion confirmation 
  await section.getByRole('button',{name:'Pause Internet subscription',exact:true}).click();await page.getByRole('button',{name:'Confirm recurring change',exact:true}).click()
  await section.getByRole('button',{name:'Resume Internet subscription',exact:true}).click();await page.getByRole('button',{name:'Confirm recurring change',exact:true}).click()
  await section.getByRole('button',{name:'Archive recurring Internet subscription',exact:true}).click();await page.getByRole('button',{name:'Confirm recurring change',exact:true}).click()
- await section.getByLabel('Show archived recurring rules',{exact:true}).check()
+ await section.getByRole('button',{name:'Show archived recurring rules',exact:true}).click()
  await expect(section).toContainText('archived · next')
  await checkLayout(page)
  expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(value=>({id:value.id,nodes:value.nodes.map(node=>node.target)}))).toEqual([])

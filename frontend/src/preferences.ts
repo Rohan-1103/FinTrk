@@ -1,3 +1,4 @@
+import {offlineAccount,restoreOfflineAccount} from './offlineStorage'
 import { z } from 'zod'
 import { defaultProfile, profileSchema, voiceLanguages, type Profile } from '@fintrk/transactions'
 import { guestRequest } from './guestApi'
@@ -14,15 +15,22 @@ let profile: Profile | null = null
 let error = ''
 let refreshing: Promise<Preferences> | null = null
 let generation=0
+let appearanceRevision=0
+const appearanceOwner=()=>offlineAccount()?.id??restoreOfflineAccount()?.id
+const accountAppearanceKey=(id:string)=>`fintrk.appearance.account.${id}`
+export function forgetAccountAppearance(id:string){localStorage.removeItem(accountAppearanceKey(id))}
 
 export function loadAppearance(): Preferences['appearance'] {
-  const value = localStorage.getItem(appearanceKey)
+  const owner=appearanceOwner()
+  const value = (owner?localStorage.getItem(accountAppearanceKey(owner)):null)??localStorage.getItem(appearanceKey)
   if (value !== null) return appearanceSchema.parse(JSON.parse(value))
   const legacy = localStorage.getItem('fintrk.preferences')
   return legacy === null ? 'system' : preferencesSchema.parse(JSON.parse(legacy)).appearance
 }
 export function saveAppearance(appearance: Preferences['appearance']) {
-  localStorage.setItem(appearanceKey,JSON.stringify(appearanceSchema.parse(appearance)))
+  const serialized=JSON.stringify(appearanceSchema.parse(appearance)),owner=appearanceOwner()
+  localStorage.setItem(appearanceKey,serialized)
+  if(owner)localStorage.setItem(accountAppearanceKey(owner),serialized)
   window.dispatchEvent(new Event(eventName))
 }
 export function loadPreferences(): Preferences {
@@ -37,9 +45,14 @@ export function invalidatePreferences() { generation++;refreshing=null;profile =
 export function refreshPreferences() {
   if (refreshing) return refreshing
   const requestGeneration=generation
+  const revision=appearanceRevision
   const pending = guestRequest('/profile').then(data => {
     if(requestGeneration!==generation)throw new Error('The active profile changed.')
-    profile = profileSchema.parse(data); error = ''
+    const loaded=profileSchema.parse(data)
+    // A profile GET started before an appearance edit must not undo its PATCH.
+    if(revision===appearanceRevision||!profile)profile=loaded
+    error = ''
+    if(revision===appearanceRevision&&loaded.appearance!==undefined)saveAppearance(loaded.appearance)
     window.dispatchEvent(new Event(eventName))
     return loadPreferences()
   }).catch(failure => {
@@ -51,17 +64,26 @@ export function refreshPreferences() {
 export function savePreferences(preferences: Preferences) {
   const value = preferencesSchema.parse(preferences)
   const requestGeneration=generation
-  return guestRequest('/profile',{ method: 'PATCH',body: JSON.stringify({ displayName: value.displayName,voiceLanguage: value.voiceLanguage }) }).then(data => {
+  const revision=++appearanceRevision
+  return guestRequest('/profile',{ method: 'PATCH',body: JSON.stringify({ displayName: value.displayName,voiceLanguage: value.voiceLanguage,appearance:value.appearance }) }).then(data => {
     if(requestGeneration!==generation)throw new Error('The active profile changed. Reload preferences before saving.')
     profile = profileSchema.parse(data); error = ''
-    saveAppearance(value.appearance)
+    if(revision===appearanceRevision)saveAppearance(value.appearance)
     localStorage.removeItem('fintrk.preferences')
     window.dispatchEvent(new Event(eventName))
     return loadPreferences()
   })
 }
+export async function saveAppearancePreference(appearance:Preferences['appearance']){
+  const value=appearanceSchema.parse(appearance),requestGeneration=generation,revision=++appearanceRevision
+  saveAppearance(value)
+  const data=await guestRequest('/profile',{method:'PATCH',body:JSON.stringify({appearance:value})})
+  if(requestGeneration!==generation)throw new Error('The active profile changed. Reload before saving.')
+  if(revision===appearanceRevision){profile=profileSchema.parse(data);error='';saveAppearance(profile.appearance??value)}
+  return loadPreferences()
+}
 export function subscribeToAppearance(refresh: () => void) {
-  const onStorage = (event: StorageEvent) => { if ([appearanceKey,'fintrk.preferences',null].includes(event.key)) refresh() }
+  const onStorage = (event: StorageEvent) => { if ([appearanceKey,'fintrk.preferences',null].includes(event.key)||event.key?.startsWith('fintrk.appearance.account.')) refresh() }
   window.addEventListener(eventName,refresh); window.addEventListener('storage',onStorage)
   return () => { window.removeEventListener(eventName,refresh); window.removeEventListener('storage',onStorage) }
 }

@@ -8,14 +8,14 @@ function renderHome() {
   return render(<MemoryRouter><ApplicationRoutes /></MemoryRouter>)
 }
 
-test('distinguishes the planned Android wake word from the current web prototype', () => {
-  renderHome()
-
-  expect(screen.getByText('Web prototype')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: '“Hey FinTrack”' })).toBeInTheDocument()
-  expect(screen.getByText('Planned feature')).toBeInTheDocument()
-  expect(screen.getByText(/A future native Android app would listen/)).toBeInTheDocument()
-  expect(screen.getByText(/Background wake-word detection is not available in this web prototype/)).toBeInTheDocument()
+test('wake phrase controls appear only in Profile settings', async () => {
+  const user=userEvent.setup();renderHome()
+  expect(screen.queryByRole('region',{name:'Foreground wake phrase'})).not.toBeInTheDocument()
+  expect(screen.queryByText('Planned feature')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link',{name:'Profile'}))
+  expect(screen.getByRole('region',{name:'Foreground wake phrase'})).toBeInTheDocument()
+  await user.click(screen.getByRole('link',{name:'Transactions'}))
+  expect(screen.queryByRole('region',{name:'Foreground wake phrase'})).not.toBeInTheDocument()
 })
 
 test('shows daily expense commands as illustrative examples', () => {

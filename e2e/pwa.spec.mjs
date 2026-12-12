@@ -74,7 +74,7 @@ test('SPEC 33 foreground detection is opt-in, local-only, visibly stoppable and 
   }
  })
  const uploads=[];page.on('request',request=>{if(/\/api\/(voice|assistant\/interpret)/.test(request.url()))uploads.push(request.url())})
- await page.goto('/')
+ await page.goto('/profile')
  const section=page.getByRole('region',{name:'Foreground wake phrase'})
  expect(await page.evaluate(()=>window.__wakeStarts)).toBe(0)
  await section.getByText('Experimental “Hey FinTrack” wake phrase',{exact:true}).click()

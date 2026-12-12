@@ -5,23 +5,31 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).forma
 const state=async page=>(await (await page.request.get('/api/notifications')).json())
 async function seed(page){const date=today(),goal={id:randomUUID(),name:'Food budget',type:'spending',targetPaise:100000,period:'custom',startDate:date,endDate:date,category:'Food & Drink'},record={id:randomUUID(),description:'Lunch',type:'expense',amountPaise:81000,category:'Food & Drink',paymentMethod:'UPI',dateTime:new Date().toISOString(),source:'manual'};expect((await page.request.post('/api/goals',{data:goal})).ok()).toBeTruthy();expect((await page.request.post('/api/transactions/batch',{headers:{'Idempotency-Key':randomUUID()},data:{transactions:[record]}})).ok()).toBeTruthy();return {goal,record}}
 
-test('alerts resolve after corrections, retain read/dismiss history and open the exact budget across reloads',async({page},testInfo)=>{
+test('unread notifications have two actions, disappear on read, and details open the exact budget',async({page},testInfo)=>{
  const {goal,record}=await seed(page)
  await page.goto('/');await page.getByRole('button',{name:'Notifications, 1 unread',exact:true}).click()
- let dialog=page.getByRole('dialog',{name:'Notifications',exact:true});await expect(dialog).toContainText('Food budget: 80% budget threshold')
- await dialog.getByRole('button',{name:'Mark read',exact:true}).click();await expect(page.getByRole('button',{name:'Notifications, 0 unread',exact:true})).toBeAttached()
- await dialog.getByRole('button',{name:'Mark unread',exact:true}).click();await dialog.getByRole('button',{name:'Dismiss',exact:true}).click();await expect(dialog).toContainText('No alerts to show.')
- await dialog.getByLabel('Include resolved and dismissed',{exact:true}).check();await expect(dialog).toContainText('dismissed')
- await dialog.getByRole('button',{name:'View details',exact:true}).click();await expect(page).toHaveURL(new RegExp(`/goals#goal-${goal.id}$`));await expect(page.locator(`[id="goal-${goal.id}"]`)).toBeFocused()
- expect((await state(page)).items[0].state).toBe('read');await page.reload();await page.getByRole('button',{name:'Notifications, 0 unread',exact:true}).click()
- dialog=page.getByRole('dialog',{name:'Notifications',exact:true});await dialog.getByRole('button',{name:'Mark unread',exact:true}).click()
+ let dialog=page.getByRole('dialog',{name:'Notifications',exact:true})
+ const item=dialog.getByRole('listitem')
+ await expect(item.getByRole('button')).toHaveCount(2)
+ await item.getByRole('button',{name:'Mark as read',exact:true}).click()
+ await expect(dialog).toContainText('No alerts to show.')
+ expect((await state(page)).items[0].state).toBe('read')
+ await page.reload();await page.getByRole('button',{name:'Notifications, 0 unread',exact:true}).click()
+ await expect(dialog).toContainText('No alerts to show.')
+ const alert=(await state(page)).items[0]
+ expect((await page.request.post('/api/notifications/state',{data:{key:alert.key,action:'unread'}})).ok()).toBeTruthy()
+ await dialog.getByRole('button',{name:'Refresh alerts',exact:true}).click()
+ await dialog.getByRole('button',{name:'View details',exact:true}).click()
+ await expect(page).toHaveURL(new RegExp(`/goals#goal-${goal.id}$`))
+ await expect(page.locator(`[id="goal-${goal.id}"]`)).toBeFocused()
  expect((await page.request.patch(`/api/transactions/${record.id}`,{data:{amountPaise:100}})).ok()).toBeTruthy()
- await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(dialog).toContainText('No alerts to show.')
- await dialog.getByLabel('Include resolved and dismissed',{exact:true}).check();await expect(dialog).toContainText('Resolved or disabled')
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await page.getByRole('button',{name:'Notifications, 0 unread',exact:true}).click()
+ await expect(dialog).toContainText('No alerts to show.')
  expect((await state(page)).items).toHaveLength(1)
  await checkLayout(page)
  expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations.map(item=>({id:item.id,nodes:item.nodes.map(node=>node.target)}))).toEqual([])
- await page.screenshot({path:testInfo.outputPath('notification-history.png')})
+ await page.screenshot({path:testInfo.outputPath('notification-actions.png')})
 })
 
 test('Profile alert preferences persist and daily reminders and calendar summaries navigate to their source period',async({page})=>{

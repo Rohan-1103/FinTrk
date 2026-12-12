@@ -100,6 +100,17 @@ test('guest migration is explicit, cancellable, and refreshes account data witho
   expect(loadTransactions()).toEqual([guest])
   expect(screen.queryByRole('button',{ name: 'Migrate guest data' })).not.toBeInTheDocument()
 })
+
+test('signed-in appearance is restored from the backend after its local cache is cleared',async()=>{
+ const user=userEvent.setup();profile();await login(user)
+ await user.selectOptions(screen.getByLabelText('Appearance'),'light')
+ await screen.findByText('Appearance saved.')
+ await user.click(screen.getByRole('button',{name:'Sign out'}));await screen.findByLabelText('Account email')
+ localStorage.clear()
+ await login(user)
+ expect(screen.getByLabelText('Appearance')).toHaveValue('light')
+ expect(document.documentElement.dataset.theme).toBe('light')
+})
 test('account deletion requires explicit acknowledgement and a fresh code, retains data on failure, and returns to guest after success', async () => {
   const user = userEvent.setup(); profile(); await login(user)
   await user.click(screen.getByRole('button',{ name: 'Delete Account' }))

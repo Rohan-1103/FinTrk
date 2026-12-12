@@ -41,6 +41,7 @@ export function csvCell(value:string){
  const safe=/^[=+\-@]/u.test(leading)||/^[\t\r\n]/u.test(value)?`'${value}`:value
  return `"${safe.replaceAll('"','""')}"`
 }
+// TODO: Remove or replace the Transaction ID export column in a future export-format revision.
 export const transactionExportHeaders=['Transaction ID','Date (Asia/Kolkata)','Time (Asia/Kolkata)','Description','Type','Amount (INR)','Category','Payment method','Merchant','Notes','Time precision','Refund of transaction ID']
 export function transactionExportRows(records:readonly Transaction[]){
  const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})

@@ -1,5 +1,5 @@
 import {refreshAuthentication} from './authentication'
-import {render,screen,within,waitFor} from '@testing-library/react'
+import {act,render,screen,within,waitFor} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {MemoryRouter} from 'react-router-dom'
 import {expect,test,vi} from 'vitest'
@@ -13,14 +13,38 @@ const show=(path='/')=>render(<MemoryRouter initialEntries={[path]}><Application
 async function fixture(){const date=reportingDate(new Date()),id=crypto.randomUUID();guestDataApi.goals.goals=[{id,name:'Food budget',type:'spending',targetPaise:100000,period:'custom',startDate:date,endDate:date,category:'Food & Drink'}];transactionApi.records=[{id:crypto.randomUUID(),type:'expense',amountPaise:81000,description:'Lunch',category:'Food & Drink',paymentMethod:'UPI',dateTime:new Date().toISOString(),source:'manual'}];await refreshGoals();await refreshTransactions();return id}
 async function inbox(){await userEvent.click(await screen.findByRole('button',{name:'Notifications, 1 unread'}));return screen.getByRole('dialog',{name:'Notifications'})}
 
-test('header unread badge, read/unread/dismiss states persist and details open the exact budget',async()=>{
- const id=await fixture(),user=userEvent.setup();show();let dialog=await inbox()
- expect(dialog).toHaveTextContent('Food budget: 80% budget threshold')
- await user.click(within(dialog).getByRole('button',{name:'Mark read'}));expect(screen.getByRole('button',{name:'Notifications, 0 unread'})).toBeInTheDocument()
- await user.click(within(dialog).getByRole('button',{name:'Mark unread'}));expect(screen.getByRole('button',{name:'Notifications, 1 unread'})).toBeInTheDocument()
- await user.click(within(dialog).getByRole('button',{name:'Dismiss'}));expect(dialog).toHaveTextContent('No alerts to show.')
- await user.click(within(dialog).getByLabelText('Include resolved and dismissed'));expect(dialog).toHaveTextContent('dismissed')
- await user.click(within(dialog).getByRole('button',{name:'View details'}));await screen.findByRole('heading',{name:'Food budget'});expect(document.getElementById(`goal-${id}`)).toBeInTheDocument();expect(notificationApi.state.items[0].state).toBe('read')
+test('each unread notification has exactly two actions and marking read removes it immediately',async()=>{
+ await fixture();const user=userEvent.setup();show();const dialog=await inbox()
+ const item=within(dialog).getByRole('listitem')
+ expect(within(item).getAllByRole('button').map(button=>button.textContent)).toEqual(['View details','Mark as read'])
+ await user.click(within(item).getByRole('button',{name:'Mark as read'}))
+ expect(dialog).toHaveTextContent('No alerts to show.')
+ expect(screen.getByRole('button',{name:'Notifications, 0 unread'})).toBeInTheDocument()
+ expect(notificationApi.state.items[0].state).toBe('read')
+ await user.click(within(dialog).getByRole('button',{name:'Refresh alerts'}))
+ expect(dialog).toHaveTextContent('No alerts to show.')
+})
+
+test('View details marks an alert read and opens its exact budget',async()=>{
+ const id=await fixture();show();const dialog=await inbox()
+ await userEvent.click(within(dialog).getByRole('button',{name:'View details'}))
+ await screen.findByRole('heading',{name:'Food budget'})
+ expect(document.getElementById(`goal-${id}`)).toBeInTheDocument()
+ expect(notificationApi.state.items[0].state).toBe('read')
+})
+
+test('reading hides an item before its request finishes and restores it after a failed write',async()=>{
+ await fixture();show();const dialog=await inbox()
+ const original=notificationRequest.getMockImplementation()!
+ let complete!:(response:Response)=>void
+ const pending=new Promise<Response>(resolve=>{complete=resolve})
+ notificationRequest.mockImplementation((url,options)=>{if(url.endsWith('/state')){notificationRequest.mockImplementation(original);return pending}return original(url,options)})
+ await userEvent.click(within(dialog).getByRole('button',{name:'Mark as read'}))
+ expect(dialog).toHaveTextContent('No alerts to show.')
+ await act(async()=>{complete(new Response(JSON.stringify({error:'Unavailable'}),{status:503}));await pending})
+ await within(dialog).findByText('Could not update this notification. Try again.')
+ expect(within(dialog).getByRole('button',{name:'Mark as read'})).toBeEnabled()
+ expect(notificationApi.state.items[0].state).toBe('unread')
 })
 
 test('Profile enables each alert independently and saves thresholds and daily reminder configuration',async()=>{
@@ -36,7 +60,7 @@ test('Profile enables each alert independently and saves thresholds and daily re
 test('financial corrections refresh alerts while active and preserve resolved history without unread badges',async()=>{
  await fixture();show();const dialog=await inbox();transactionApi.records[0].amountPaise=100;await refreshTransactions()
  await waitFor(()=>expect(screen.getByRole('button',{name:'Notifications, 0 unread'})).toBeInTheDocument())
- expect(dialog).toHaveTextContent('No alerts to show.');await userEvent.click(within(dialog).getByLabelText('Include resolved and dismissed'));expect(dialog).toHaveTextContent('Resolved or disabled')
+ expect(dialog).toHaveTextContent('No alerts to show.');expect(notificationApi.state.items).toHaveLength(1);expect(notificationApi.state.items[0].active).toBe(false)
 })
 
 test('empty inbox and retryable service failures do not fabricate financial alerts',async()=>{

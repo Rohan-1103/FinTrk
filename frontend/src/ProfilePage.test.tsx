@@ -143,6 +143,18 @@ test('save failure preserves draft and stored preferences; reset failure remains
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Reset could not finish')
 })
 
+test('appearance changes apply immediately and explicitly report a failed profile synchronization',async()=>{
+ const user=userEvent.setup();profile();guestDataApi.failProfileWrites=true
+ await user.selectOptions(screen.getByLabelText('Appearance'),'dark')
+ expect(document.documentElement.dataset.theme).toBe('dark')
+ expect(await screen.findByText('Appearance is applied on this browser but could not be synchronized. Retry Save preferences.')).toBeInTheDocument()
+ expect(guestDataApi.profile.appearance).toBeUndefined()
+ guestDataApi.failProfileWrites=false
+ await user.click(screen.getByRole('button',{name:'Save preferences'}))
+ await screen.findByText('Preferences saved.')
+ expect(guestDataApi.profile.appearance).toBe('dark')
+})
+
 test('corrupt preferences remain untouched and cannot be accidentally overwritten', async () => {
   localStorage.setItem('fintrk.preferences', 'broken')
   profile()

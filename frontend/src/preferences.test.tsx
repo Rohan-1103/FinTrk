@@ -7,13 +7,13 @@ import { guestDataApi } from './test/transactionApi'
 beforeEach(() => localStorage.clear())
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-test('profile fields persist through backend refresh while only appearance is written locally', async () => {
+test('profile and appearance persist through backend refresh with a local appearance cache', async () => {
   expect(loadPreferences()).toEqual(defaultPreferences)
   expect(localStorage.length).toBe(0)
   await savePreferences({ displayName: ' Rohan Sharma ',voiceLanguage: 'Hindi',appearance: 'dark' })
   await refreshPreferences()
   expect(loadPreferences()).toEqual({ displayName: 'Rohan Sharma',voiceLanguage: 'Hindi',appearance: 'dark' })
-  expect(guestDataApi.profile).toEqual({ displayName: 'Rohan Sharma',voiceLanguage: 'Hindi' })
+  expect(guestDataApi.profile).toEqual({ displayName: 'Rohan Sharma',voiceLanguage: 'Hindi',appearance:'dark' })
   expect(localStorage.length).toBe(1)
   expect(localStorage.getItem('fintrk.appearance')).toBe('"dark"')
   expect(() => savePreferences({ ...defaultPreferences,displayName: 'x'.repeat(81) })).toThrow()

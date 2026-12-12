@@ -1,3 +1,6 @@
+import ForegroundWakeControl from './ForegroundWakeControl'
+import {useOutletContext} from 'react-router-dom'
+import type {AssistantContext} from './ApplicationLayout'
 import {PwaSettings} from './PwaControls'
 import GoogleSheetsSettings from './GoogleSheetsSettings'
 import {Link} from 'react-router-dom'
@@ -7,7 +10,7 @@ import { getAssistantAvailability } from './api'
 import Modal from './Modal'
 import AccountPanel from './AccountPanel'
 import { useAuthentication } from './authentication'
-import { defaultPreferences, loadAppearance, loadPreferences, resetGuestData, refreshPreferences, profileIsLoading, savePreferences, subscribeToPreferences, voiceLanguages, type Preferences } from './preferences'
+import { defaultPreferences, loadAppearance, loadPreferences, resetGuestData, refreshPreferences, profileIsLoading, savePreferences, saveAppearancePreference, subscribeToPreferences, voiceLanguages, type Preferences } from './preferences'
 
 const card = 'min-w-0 rounded-card border border-line bg-surface p-5 sm:p-6'
 const input = 'mt-2 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm'
@@ -17,6 +20,7 @@ function readPreferences() {
 }
 
 export default function ProfilePage() {
+  const assistant=useOutletContext<AssistantContext|null>()
   const [alertVersion,setAlertVersion]=useState(0)
   const authentication = useAuthentication()
   const [stored, setStored] = useState(readPreferences)
@@ -74,9 +78,10 @@ export default function ProfilePage() {
   return <main className="py-10 sm:py-14">
     <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Make FinTrk yours</p>
     <h1 className="text-3xl font-semibold tracking-tight">Profile</h1>
-    <p className="mt-3 text-sm leading-6 text-muted">Your preferences and account information. Guest access remains available without registration.</p>
+
     <AccountPanel />
     <PwaSettings/>
+    {assistant&&<ForegroundWakeControl onWake={assistant.openWakeAssistant}/>}
     {message && <p role="status" className="mt-5 text-sm text-success">{message}</p>}
     {stored.error && <div className="mt-5"><p role={profileIsLoading() ? 'status' : 'alert'} className="text-sm text-error">{stored.error}</p><button type="button" onClick={() => void refreshPreferences().catch(() => undefined)} className="min-h-11 text-sm font-semibold text-primary">Retry loading profile</button></div>}
     {error && !confirmReset && <p role="alert" className="mt-5 text-sm text-error">{error}</p>}
@@ -85,13 +90,13 @@ export default function ProfilePage() {
         <form onSubmit={save} className="mt-5 space-y-5">
           <label className="block text-sm font-medium">Display name<input disabled={busy || Boolean(stored.error)} autoComplete="nickname" maxLength={80} value={draft.displayName} onChange={event => { editedFields.current.add('displayName'); setDraft({ ...draft, displayName: event.target.value }) }} className={input} /></label>
           <label className="block text-sm font-medium">Preferred voice language<select disabled={busy || Boolean(stored.error)} value={draft.voiceLanguage} onChange={event => { editedFields.current.add('voiceLanguage'); setDraft({ ...draft, voiceLanguage: event.target.value as Preferences['voiceLanguage'] }) }} className={input}>{voiceLanguages.map(language => <option key={language}>{language}</option>)}</select></label>
-          <p className="text-xs leading-5 text-muted">Your name and voice preference are saved to the active profile. Earlier local values, if present, are transferred only when you save. Current transcription automatically detects language, including mixed-language commands.</p>
-          <label className="block text-sm font-medium">Appearance<select disabled={busy} value={draft.appearance} onChange={event => { editedFields.current.add('appearance'); setDraft({ ...draft, appearance: event.target.value as Preferences['appearance'] }) }} className={input}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+
+          <label className="block text-sm font-medium">Appearance<select disabled={busy} value={draft.appearance} onChange={event => {const appearance=event.target.value as Preferences['appearance'];editedFields.current.add('appearance');setDraft({...draft,appearance});setError('');void saveAppearancePreference(appearance).then(()=>setMessage('Appearance saved.')).catch(()=>setError('Appearance is applied on this browser but could not be synchronized. Retry Save preferences.'))}} className={input}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
           <p className="text-xs text-muted">System follows your device's light or dark appearance.</p>
           <button disabled={Boolean(stored.error) || busy} type="submit" className="min-h-11 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50">Save preferences</button>
         </form>
       </section>
-      <section className={card} aria-labelledby="reports-title"><h2 id="reports-title" className="text-lg font-semibold">Reports and Export</h2><p className="mt-3 text-sm leading-6 text-muted">Preview monthly, yearly or custom financial summaries, download confirmed CSV exports, or print a report.</p><Link to="/reports" className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line px-4 text-sm font-semibold text-primary">Open Reports and Export</Link></section>
+      <section className={card} aria-labelledby="reports-title"><h2 id="reports-title" className="text-lg font-semibold">Reports and Export</h2><p className="mt-3 text-sm leading-6 text-muted">Preview monthly, yearly or custom financial summaries, download confirmed CSV exports, or print a report.</p><Link to="/reports" className="mt-4 inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm font-semibold text-primary">Open Reports and Export</Link></section>
       <GoogleSheetsSettings/>
       <AlertSettings key={alertVersion}/>
       <section className={card} aria-labelledby="information-title"><h2 id="information-title" className="text-lg font-semibold">App information</h2><dl className="mt-5 space-y-5 text-sm leading-6">
@@ -100,7 +105,7 @@ export default function ProfilePage() {
         <div><dt className="font-semibold">AI availability</dt><dd className="text-muted">{ai}</dd></div>
       </dl></section>
       <section className={card} aria-labelledby="privacy-title"><h2 id="privacy-title" className="text-lg font-semibold">Privacy</h2><div className="mt-4 space-y-3 text-sm leading-6 text-muted">
-        <p>Guest records are stored separately using this browser's HttpOnly guest cookie. Clearing that cookie loses access to those guest records. When cloud accounts are configured, signed-in records belong to your verified Supabase account. Guest data moves to an account only after explicit migration. Appearance stays browser-local.</p>
+        <p>Guest records are stored separately using this browser's HttpOnly guest cookie. Clearing that cookie loses access to those guest records. When cloud accounts are configured, signed-in records belong to your verified Supabase account. Guest data moves to an account only after explicit migration. Appearance is saved to your profile and cached on this browser.</p>
         <p>Audio is temporarily held in memory for recording, playback and transcription. FinTrk does not persist raw recordings or transcripts. Microphone access is released when recording stops or the assistant closes.</p>
         <p>When configured, the external AI provider Groq processes recorded audio for transcription and voice or text commands for interpretation. Provider processing is subject to its own privacy policies. Review proposals before saving transactions.</p>
         <p>Resetting guest data deletes this guest's backend application data and FinTrk's local data. It does not revoke browser microphone permission or delete any data retained by an external provider. Manage microphone permission in your browser's site settings.</p>

@@ -155,8 +155,10 @@ export const recurringOccurrenceSchema=z.object({ruleId:z.string().uuid(),dueDat
 export type RecurringOccurrence=z.infer<typeof recurringOccurrenceSchema>
 export const recurringStateSchema=z.object({rules:z.array(recurringRuleSchema),occurrences:z.array(recurringOccurrenceSchema),hasMore:z.boolean()}).strict()
 export type RecurringState=z.infer<typeof recurringStateSchema>
+export const recurringHistorySchema=z.object({choice:z.enum(['backfill','future']),throughDate:recurringDay,count:z.number().int().min(0).max(5000)}).strict()
+export type RecurringHistory=z.infer<typeof recurringHistorySchema>
 export const recurringChangeSchema=z.discriminatedUnion('operation',[
- z.object({operation:z.literal('rule'),requestId:z.string().uuid(),confirmation:z.literal('SAVE_RECURRING_RULE'),expected:recurringRuleSchema.nullable(),rule:recurringRuleSchema,conversation:conversationConfirmationSchema.optional()}).strict(),
+ z.object({operation:z.literal('rule'),requestId:z.string().uuid(),confirmation:z.literal('SAVE_RECURRING_RULE'),expected:recurringRuleSchema.nullable(),rule:recurringRuleSchema,history:recurringHistorySchema.optional(),conversation:conversationConfirmationSchema.optional()}).strict(),
  z.object({operation:z.enum(['edit','confirm','skip','cancel']),requestId:z.string().uuid(),confirmation:z.literal('CHANGE_RECURRING_DRAFT'),expected:recurringOccurrenceSchema,draft:transactionSchema.strict().optional()}).strict(),
 ])
 export type RecurringChange=z.infer<typeof recurringChangeSchema>
@@ -183,7 +185,7 @@ export const interpretationResponseSchema = z.discriminatedUnion('status', [
 export type InterpretationResponse = z.infer<typeof interpretationResponseSchema>
 
 export const voiceLanguages = ['Automatic', 'English', 'Hindi', 'Hinglish', 'Marathi', 'Gujarati', 'Bengali'] as const
-export const profileSchema = z.object({ displayName: z.string().trim().max(80), voiceLanguage: z.enum(voiceLanguages) }).strict()
+export const profileSchema = z.object({ displayName: z.string().trim().max(80), voiceLanguage: z.enum(voiceLanguages), appearance:z.enum(['light','dark','system']).optional() }).strict()
 export type Profile = z.infer<typeof profileSchema>
 export const defaultProfile: Profile = { displayName: '', voiceLanguage: 'Automatic' }
 

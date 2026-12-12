@@ -118,3 +118,60 @@ test('simple recurring income and explicit subscriptions use supported extractio
  expect(subscription.subscription).toBe(true)
  expect(()=>parseRecurringCommand('I paid rent 10000 every month',now)).toThrow('recorded once')
 })
+
+
+test.each([
+ ['daily','2026-03-29',['2026-03-29','2026-03-30','2026-03-31']],
+ ['weekly','2026-03-15',['2026-03-15','2026-03-22','2026-03-29']],
+ ['monthly','2026-01-31',['2026-01-31','2026-02-28','2026-03-31']],
+ ['yearly','2024-02-29',['2024-02-29','2025-02-28','2026-02-28']],
+] as const)('reviewed %s backfill commits every due historical transaction once and leaves no future entries',(frequency,startDate,dates)=>{
+ const db=openDatabase(':memory:',()=>now.getTime());databases.push(db);const owner='a'.repeat(64);db.createGuest(owner)
+ const item=rule({frequency,startDate,nextDate:startDate}),input={...saved(item),history:{choice:'backfill' as const,throughDate:'2026-03-31',count:dates.length}}
+ const result=db.changeRecurring(owner,input)
+ expect(db.list(owner).map(item=>item.dateTime.slice(0,10))).toEqual(dates)
+ expect(result.occurrences.every(item=>item.status==='confirmed')).toBe(true)
+ expect(result.rules[0].nextDate!>'2026-03-31').toBe(true)
+ db.changeRecurring(owner,input);db.syncRecurring(owner)
+ expect(db.list(owner)).toHaveLength(dates.length)
+ expect(()=>db.changeRecurring(owner,{...input,history:{...input.history,count:1}})).toThrow('Conflicting recurring')
+ expect(db.list(owner)).toHaveLength(dates.length)
+})
+
+test('backfill excludes the linked original, rejects a changed count atomically, and never selects another owner source',()=>{
+ const db=openDatabase(':memory:',()=>now.getTime());databases.push(db);const owner='a'.repeat(64),other='b'.repeat(64);db.createGuest(owner);db.createGuest(other)
+ const item=rule({frequency:'daily',startDate:'2026-03-29',nextDate:'2026-03-29'})
+ const source={id:crypto.randomUUID(),type:item.type,amountPaise:item.amountPaise,description:item.description,category:item.category,paymentMethod:item.paymentMethod,dateTime:'2026-03-29T12:00:00+05:30',source:'manual' as const}
+ db.insertBatch(owner,[source],'original')
+ const input={...saved({...item,sourceTransactionId:source.id}),history:{choice:'backfill' as const,throughDate:'2026-03-31',count:3}}
+ expect(()=>db.changeRecurring(owner,input)).toThrow('number of previous transactions changed')
+ expect(db.recurringState(owner).rules).toEqual([]);expect(db.list(owner)).toEqual([source])
+ expect(()=>db.changeRecurring(other,{...input,history:{...input.history,count:2}})).toThrow('Source transaction not found')
+ const result=db.changeRecurring(owner,{...input,history:{...input.history,count:2}})
+ expect(db.list(owner)).toHaveLength(3);expect(result.occurrences.find(item=>item.dueDate==='2026-03-29')?.transactionId).toBe(source.id)
+})
+
+test('only-from-now-on creates no historical transactions; stale-day confirmations and false counts are rejected',()=>{
+ const db=openDatabase(':memory:',()=>now.getTime());databases.push(db);const owner='a'.repeat(64);db.createGuest(owner)
+ const input={...saved(rule()),history:{choice:'future' as const,throughDate:'2026-03-31',count:0}}
+ expect(()=>db.changeRecurring(owner,{...input,history:{...input.history,throughDate:'2026-03-30'}})).toThrow('date changed')
+ expect(()=>db.changeRecurring(owner,{...input,history:{...input.history,count:3}})).toThrow('number of previous transactions changed')
+ const result=db.changeRecurring(owner,input)
+ expect(db.list(owner)).toEqual([]);expect(result.occurrences).toEqual([]);expect(result.rules[0].nextDate).toBe('2026-03-31')
+ expect(db.syncRecurring(owner).occurrences.map(item=>item.dueDate)).toEqual(['2026-03-31']);expect(db.list(owner)).toEqual([])
+})
+
+test('an ended historical rule can be backfilled without generating future drafts',()=>{
+ const db=openDatabase(':memory:',()=>now.getTime());databases.push(db);db.createGuest('ended')
+ const input={...saved(rule({frequency:'daily',startDate:'2026-03-01',endDate:'2026-03-03',nextDate:null})),history:{choice:'backfill' as const,throughDate:'2026-03-31',count:3}}
+ const state=db.changeRecurring('ended',input)
+ expect(state.rules[0].nextDate).toBeNull();expect(db.list('ended')).toHaveLength(3)
+ expect(db.syncRecurring('ended').occurrences).toHaveLength(3)
+})
+
+test('oversized backfills fail visibly and leave the rule and transactions untouched',()=>{
+ const db=openDatabase(':memory:',()=>now.getTime());databases.push(db);db.createGuest('limit')
+ const input={...saved(rule({frequency:'daily',startDate:'2000-01-01',nextDate:'2000-01-01'})),history:{choice:'backfill' as const,throughDate:'2026-03-31',count:5000}}
+ expect(()=>db.changeRecurring('limit',input)).toThrow('5,000')
+ expect(db.list('limit')).toEqual([]);expect(db.recurringState('limit').rules).toEqual([])
+})

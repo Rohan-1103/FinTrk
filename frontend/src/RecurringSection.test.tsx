@@ -7,9 +7,27 @@ import {recurringApi,transactionApi} from './test/transactionApi'
 import {type RecurringRule,generateRecurring} from '@fintrk/transactions/recurring'
 import {reportingDate} from './financialCalculations'
 import {saveTransaction} from './transactionStorage'
+import RecurringRuleDialog from './RecurringRuleDialog'
 const today=()=>reportingDate(new Date())
 const rule=(extra:Partial<RecurringRule>={}):RecurringRule=>({id:crypto.randomUUID(),description:'Internet',type:'expense',category:'Bills & Utilities',amountPaise:100000,paymentMethod:'UPI',frequency:'monthly',startDate:today(),nextDate:today(),endDate:null,status:'active',subscription:false,sourceTransactionId:null,...extra})
 const show=(path='/goals')=>render(<MemoryRouter initialEntries={[path]}><ApplicationRoutes/></MemoryRouter>)
+
+test.each(['daily','monthly','yearly'] as const)('%s backfill review shows the count and records only explicitly confirmed history',async frequency=>{
+ const date=today(),year=Number(date.slice(0,4)),month=Number(date.slice(5,7))
+ const startDate=frequency==='daily'?new Date(Date.parse(date+'T00:00Z')-2*86400000).toISOString().slice(0,10):frequency==='monthly'?`${year}-01-01`:`${year-2}-01-01`
+ const count=frequency==='monthly'?month:3,user=userEvent.setup()
+ render(<RecurringRuleDialog proposal={rule({frequency,startDate,nextDate:startDate})} onClose={()=>undefined}/> )
+ await user.click(screen.getByRole('button',{name:'Review recurring rule'}))
+ expect(screen.getByRole('radio',{name:'Only from now on'})).toBeChecked()
+ expect(screen.getByText('0 transactions will be created.')).toBeInTheDocument()
+ await user.click(screen.getByRole('radio',{name:'Add previous transactions too'}))
+ expect(screen.getByText(`${count} transactions will be created.`)).toBeInTheDocument()
+ expect(transactionApi.records).toEqual([])
+ await user.click(screen.getByRole('button',{name:'Confirm recurring rule'}))
+ expect(transactionApi.records).toHaveLength(count)
+ expect(recurringApi.state.occurrences.every(item=>item.status==='confirmed')).toBe(true)
+ expect(transactionApi.records.every(item=>reportingDate(item.dateTime)<=date)).toBe(true)
+})
 
 test('recurring rule review and subscription designation require explicit confirmation and remain outside transactions',async()=>{
  const user=userEvent.setup();show()
@@ -53,7 +71,7 @@ test('skip, pause/resume and archive require confirmations while preserving rule
  await user.click(screen.getByRole('button',{name:'Resume Internet'}));await user.click(screen.getByRole('button',{name:'Confirm recurring change'}))
  await screen.findByRole('button',{name:'Pause Internet'})
  await user.click(screen.getByRole('button',{name:'Archive recurring Internet'}));await user.click(screen.getByRole('button',{name:'Confirm recurring change'}))
- await user.click(screen.getByLabelText('Show archived recurring rules'))
+ await user.click(screen.getByRole('button',{name:'Show archived recurring rules'}))
  expect(recurringApi.state.rules[0].status).toBe('archived');expect(recurringApi.state.occurrences[0].status).toBe('skipped')
 })
 test('conversion copies a single saved transaction and defaults to a future occurrence without modifying the source',async()=>{

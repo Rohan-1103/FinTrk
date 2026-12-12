@@ -1,3 +1,4 @@
+import {compactTooltipProps} from './chartConfig'
 import ExpenseChart from './ExpenseChart'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -79,7 +80,7 @@ export default function FinancialDashboard() {
           <section aria-label="Savings rate" className={cardClass}>
             <h3 className="text-sm font-medium text-muted">Savings rate</h3>
             <p className={`mt-4 break-all text-3xl font-semibold ${data.savingsRate !== null && data.savingsRate < 0 ? 'text-error' : 'text-primary'}`}>{data.savingsRate === null ? '—' : `${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 }).format(data.savingsRate)}%`}</p>
-            <p className="mt-3 text-xs leading-5 text-muted">{data.savingsRate === null ? 'No income in this period. A savings rate cannot be calculated.' : 'Net savings as a percentage of income in the selected period.'}</p>
+            {data.savingsRate===null&&<p className="mt-3 text-xs leading-5 text-muted">No income in this period. A savings rate cannot be calculated.</p>}
           </section>
         </div>
 
@@ -93,7 +94,7 @@ export default function FinancialDashboard() {
                     <CartesianGrid stroke="var(--border)" vertical={false} />
                     <XAxis dataKey="date" tickFormatter={date => String(date).slice(5)} minTickGap={35} tick={{ fontSize: 10 }} />
                     <YAxis tickFormatter={value => `₹${Number(value) / 100}`} width={65} tick={{ fontSize: 10 }} />
-                    <Tooltip formatter={value => [formatINR(Number(value)), 'Expenses']} />
+                    <Tooltip {...compactTooltipProps} formatter={value => [formatINR(Number(value)), 'Expenses']} />
                     <Line type="linear" dataKey="amountPaise" stroke="var(--primary)" strokeWidth={2} dot={data.dailySpending.length < 10} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
@@ -102,7 +103,7 @@ export default function FinancialDashboard() {
             </>}
           </section>
           <section aria-label="Expense categories" className={cardClass}>
-            <h3 className="text-base font-semibold">Expense categories</h3><p className="mt-1 text-xs text-muted">Where your money went · Selected period</p>
+            <h3 className="text-base font-semibold">Expense categories</h3>
             {data.categoryExpenses.length === 0 ? <p className="flex h-60 items-center justify-center text-sm text-muted">No expenses to break down yet.</p> : <>
               <ExpenseChart data={data.categoryExpenses.map(item => ({ label: item.category, amountPaise: item.amountPaise }))} label="Donut chart of expenses by category" />
               <dl className="space-y-2 text-xs">{data.categoryExpenses.map((item, index) => <div key={item.category} className="flex items-center justify-between gap-3"><dt className="flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: chartColors[index % chartColors.length] }} />{item.category}</dt><dd className="font-medium">{formatINR(item.amountPaise)}</dd></div>)}</dl>
@@ -112,7 +113,7 @@ export default function FinancialDashboard() {
 
         <section aria-label="Recent transactions" className={`${cardClass} mt-4`}>
           <div className="flex items-center justify-between gap-3"><h3 className="text-base font-semibold">Recent transactions</h3><Link to="/transactions" className="flex min-h-11 items-center gap-1 rounded-control px-2 text-xs font-semibold text-primary">View All<ArrowUpRight size={16} aria-hidden="true" /></Link></div>
-          <p className="mb-3 text-xs text-muted">Five most recent entries in the selected period.</p>
+
           {data.recentTransactions.length === 0 ? <p className="py-7 text-sm text-muted">No transactions in this period. Add an income or expense to get started.</p> : <ul className="divide-y divide-line">{data.recentTransactions.map(transaction => <li key={transaction.id} className="flex items-center justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{transaction.refundOf?`Refund: ${transaction.description}`:transaction.description}</p><p className="mt-1 text-xs text-muted">{transaction.category} · {formatTransactionDate(transaction)}</p></div><p className={`shrink-0 text-sm font-semibold ${(transaction.type === 'income' || transaction.refundOf) ? 'text-success' : 'text-error'}`}>{(transaction.type === 'income' || transaction.refundOf) ? '+' : '−'}{formatINR(transaction.amountPaise)}</p></li>)}</ul>}
         </section>
       </>}

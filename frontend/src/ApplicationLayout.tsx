@@ -1,4 +1,3 @@
-import ForegroundWakeControl from './ForegroundWakeControl'
 import {PwaUpdateNotice} from './PwaControls'
 import SyncStatus from './SyncStatus'
 import NotificationCenter from './NotificationCenter'
@@ -9,7 +8,7 @@ import { Outlet,useLocation } from 'react-router-dom'
 import AssistantDialog from './AssistantDialog'
 import BottomNavigation from './BottomNavigation'
 
-export type AssistantContext = { openAssistant: () => void }
+export type AssistantContext = { openAssistant: () => void; openWakeAssistant:()=>void }
 
 export default function ApplicationLayout() {
   const location=useLocation()
@@ -28,19 +27,17 @@ export default function ApplicationLayout() {
     <>
       <div inert={assistantOpen && !assistantMinimized}>
         <div className="application-content mx-auto max-w-6xl px-5 sm:px-8 lg:px-12">
-          <header className="flex items-center justify-between gap-4 border-b border-line py-6">
+          <header className="flex items-center justify-between gap-3 border-b border-line py-3">
             <div className="flex items-center gap-2.5">
               <span className="flex size-9 items-center justify-center rounded-control bg-primary text-white">
                 <AudioLines size={21} aria-hidden="true" />
               </span>
               <span className="text-xl font-bold tracking-tight">FinTrk</span>
             </div>
-            <div className="flex items-center gap-3"><span className="hidden rounded-control border border-line px-3 py-1.5 text-xs font-medium text-muted sm:block">Web prototype</span><NotificationCenter/></div>
+            <div className="flex items-center gap-3"><span className="hidden rounded-control border border-line px-3 py-1.5 text-xs font-medium text-muted sm:block">Web prototype</span><NotificationCenter/><SyncStatus/></div>
           </header>
           <PwaUpdateNotice/>
-          <SyncStatus/>
-          <ForegroundWakeControl onWake={openWakeAssistant}/>
-          <Outlet context={{ openAssistant } satisfies AssistantContext} />
+          <Outlet context={{ openAssistant,openWakeAssistant } satisfies AssistantContext} />
           {savedNotice&&<p role="status" className="mb-5 rounded-control border border-line bg-surface p-4 text-sm text-success">{savedNotice}</p>}
           <footer className="border-t border-line py-5 text-xs leading-5 text-muted">FinTrk · Built for everyday money moments.</footer>
         </div>

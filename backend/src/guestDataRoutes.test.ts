@@ -70,12 +70,12 @@ test('validates partial edits, contribution dates, types, amounts, goal IDs and 
   expect((await guest.get(`/api/goals/${savings.id}/contributions`)).body).toEqual([huge])
 })
 
-test('profiles retrieve defaults, update validated fields and reject guest selection or appearance fields', async () => {
+test('profiles retrieve defaults, update validated fields and reject guest selection and invalid appearance fields', async () => {
   const { guest } = setup()
   expect((await guest.get('/api/profile')).body).toEqual({ displayName: '',voiceLanguage: 'Automatic' })
   expect((await guest.patch('/api/profile').send({ displayName: ' Rohan Sharma ',voiceLanguage: 'Marathi' }).expect(200)).body).toEqual({ displayName: 'Rohan Sharma',voiceLanguage: 'Marathi' })
   expect((await guest.patch('/api/profile').send({ voiceLanguage: 'Bengali' }).expect(200)).body.displayName).toBe('Rohan Sharma')
-  for (const value of [{},{ displayName: 'x'.repeat(81) },{ voiceLanguage: 'unknown' },{ appearance: 'dark' },{ guest_id: 'other' }]) await guest.patch('/api/profile').send(value).expect(400)
+  for (const value of [{},{ displayName: 'x'.repeat(81) },{ voiceLanguage: 'unknown' },{ appearance: 'invalid' },{ guest_id: 'other' }]) await guest.patch('/api/profile').send(value).expect(400)
 })
 
 test('all endpoints share the same guest cookie and prevent cross-session reads, writes, contributions and resets', async () => {

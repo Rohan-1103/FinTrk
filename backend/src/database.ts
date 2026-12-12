@@ -1,7 +1,7 @@
 import {defaultNotificationPreferences,notificationPreferencesSchema,financialNotificationSchema,evaluateAlerts,mergeAlerts,type NotificationState,type NotificationPreferences} from '@fintrk/transactions/notifications'
 import {reportingDate} from '@fintrk/transactions/financialCalculations'
 import {isDeepStrictEqual} from 'node:util'
-import {recurringStateSchema,recurringRuleSchema,recurringOccurrenceSchema,recurringChangeSchema,generateRecurring,validateRecurringRule,changeRecurringDraft,type RecurringState,type RecurringChange} from '@fintrk/transactions/recurring'
+import {recurringStateSchema,recurringRuleSchema,recurringOccurrenceSchema,recurringChangeSchema,prepareRecurringCreation,generateRecurring,validateRecurringRule,changeRecurringDraft,type RecurringState,type RecurringChange} from '@fintrk/transactions/recurring'
 import {checkPlanSnapshot,validatePlanMutation,validateAllocations,contributionValue} from '@fintrk/transactions/planning'
 import type {PlanMutation,GoalState} from '@fintrk/transactions'
 import Database from 'better-sqlite3'
@@ -103,9 +103,10 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     }),
     contributions: db.prepare('SELECT id, goalId, amountPaise, date, direction FROM goal_contributions WHERE guest_id=? ORDER BY sequence').all(guest).map(readContribution),
   }))
+  if(!(db.pragma('table_info(profiles)') as {name:string}[]).some(column=>column.name==='appearance'))db.exec("ALTER TABLE profiles ADD COLUMN appearance TEXT CHECK(appearance IN ('light','dark','system'))")
   const getProfile = (guest: string): Profile => {
-    const row = db.prepare('SELECT displayName, voiceLanguage FROM profiles WHERE guest_id=?').get(guest)
-    return row ? profileSchema.parse(row) : { ...defaultProfile }
+    const row = db.prepare('SELECT displayName, voiceLanguage, appearance FROM profiles WHERE guest_id=?').get(guest)
+    return row ? profileSchema.parse({...row as object,...((row as {appearance:string|null}).appearance===null?{appearance:undefined}:{})}) : { ...defaultProfile }
   }
   const ensureSavings = (guest: string, goal: Goal) => {
     if (goal.type !== 'savings' && db.prepare('SELECT id FROM goal_contributions WHERE guest_id=? AND goalId=? LIMIT 1').get(guest, goal.id)) throw new DatabaseConflict('A goal with contributions must remain a savings goal.')
@@ -244,9 +245,15 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
       if(value.operation==='rule'){
         const before=state.rules.find(rule=>rule.id===value.rule.id)??null
         if(!isDeepStrictEqual(before,value.expected))throw new DatabaseConflict('This recurring rule changed. Refresh and review the latest settings.')
-        const rule=budgetAction(()=>validateRecurringRule(value.rule,before,state.occurrences.some(item=>item.ruleId===value.rule.id)))
+        const rule=budgetAction(()=>validateRecurringRule(value.rule,before,state.occurrences.some(item=>item.ruleId===value.rule.id),!!value.history&&!!value.rule.endDate&&value.rule.endDate<reportingDate(new Date(clock()))))
         if(!before&&rule.sourceTransactionId){const source=get(guest,rule.sourceTransactionId);if(!source)throw new DatabaseNotFound('Source transaction not found.');if(source.refundOf)throw new DatabaseConflict('A linked refund cannot become a recurring rule.')}
-        db.prepare('INSERT INTO recurring_rules(guest_id,id,data) VALUES(?,?,?) ON CONFLICT(guest_id,id) DO UPDATE SET data=excluded.data').run(guest,rule.id,JSON.stringify(rule))
+        if(value.history&&before)throw new DatabaseConflict('Backfill choices apply only to a new recurring rule.')
+        const plan=value.history?budgetAction(()=>prepareRecurringCreation(rule,value.history!,new Date(clock()),rule.sourceTransactionId?get(guest,rule.sourceTransactionId):undefined)):null
+        db.prepare('INSERT INTO recurring_rules(guest_id,id,data) VALUES(?,?,?) ON CONFLICT(guest_id,id) DO UPDATE SET data=excluded.data').run(guest,rule.id,JSON.stringify(plan?.rule??rule))
+        if(plan){
+          if(plan.records.length)service.insertBatch(guest,plan.records,`recurring-backfill:${rule.id}`)
+          for(const item of plan.occurrences)db.prepare('INSERT INTO recurring_occurrences(guest_id,rule_id,due_date,data) VALUES(?,?,?,?)').run(guest,item.ruleId,item.dueDate,JSON.stringify(item))
+        }
       }else{
         const before=state.occurrences.find(item=>item.ruleId===value.expected.ruleId&&item.dueDate===value.expected.dueDate)
         if(!before)throw new DatabaseNotFound('Recurring occurrence not found.')
@@ -272,7 +279,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     getProfile,
     updateProfile: (guest: string, patch: Partial<Profile>) => {
       const item = profileSchema.parse({ ...getProfile(guest), ...patch })
-      db.prepare('INSERT INTO profiles (guest_id,displayName,voiceLanguage) VALUES (?,?,?) ON CONFLICT(guest_id) DO UPDATE SET displayName=excluded.displayName,voiceLanguage=excluded.voiceLanguage').run(guest,item.displayName,item.voiceLanguage)
+      db.prepare('INSERT INTO profiles (guest_id,displayName,voiceLanguage,appearance) VALUES (?,?,?,?) ON CONFLICT(guest_id) DO UPDATE SET displayName=excluded.displayName,voiceLanguage=excluded.voiceLanguage,appearance=excluded.appearance').run(guest,item.displayName,item.voiceLanguage,item.appearance??null)
       return item
     },
     resetGuest: db.transaction((guest: string) => {

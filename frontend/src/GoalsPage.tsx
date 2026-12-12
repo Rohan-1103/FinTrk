@@ -47,7 +47,7 @@ export default function GoalsPage() {
 
   return <main className="py-10 sm:py-14">
     <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-      <div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Make room for what matters</p><h1 className="text-3xl font-semibold tracking-tight">Goals</h1><p className="mt-3 text-sm leading-6 text-muted">Build your savings and keep everyday spending within reach.</p></div>
+      <div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Make room for what matters</p><h1 className="text-3xl font-semibold tracking-tight">Goals</h1></div>
       <button type="button" disabled={Boolean(state.goalsError)} onClick={() => setDialog({ kind: 'goal' })} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50"><Plus size={18} aria-hidden="true" />Create goal</button>
     </div>
     {state.goalsError && <div className="mt-6"><p role={goalsAreLoading() ? 'status' : 'alert'} className="text-sm text-error">{state.goalsError}</p><button type="button" onClick={() => void refreshGoals().catch(() => undefined)} className="min-h-11 text-sm font-semibold text-primary">Retry loading goals</button></div>}
@@ -90,7 +90,7 @@ export default function GoalsPage() {
     {dialog?.kind === 'contribution' && <ContributionDialog goal={dialog.goal} onClose={close} />}
     {dialog?.kind === 'delete' && <Modal title="Delete goal?" onClose={close}><p className="break-words text-sm leading-6 text-muted">Delete “{dialog.goal.name}” and its contributions? This cannot be undone. Transactions are not affected.</p>{error && <p role="alert" className="mt-3 text-sm text-error">{error}</p>}<div className="mt-6 flex justify-end gap-3"><button type="button" onClick={close} className="min-h-11 rounded-control border border-line px-4 text-sm">Cancel</button><button type="button" onClick={() => remove(dialog.goal)} className="min-h-11 rounded-control bg-error px-4 text-sm font-semibold text-white">Delete goal</button></div></Modal>}
     <RecurringSection />
-    <p className="mt-6 text-xs text-muted">Goals and contributions are saved on the backend for the active guest or signed-in account.</p>
+
   </main>
 }
 
