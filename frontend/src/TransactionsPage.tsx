@@ -27,6 +27,9 @@ export default function TransactionsPage() {
   const [page,setPage]=useState(1)
   const [showDeleted,setShowDeleted]=useState(false)
   const [deleted,setDeleted]=useState<Transaction[]>([])
+  const [deletedLoading,setDeletedLoading]=useState(false)
+  const [deletedError,setDeletedError]=useState('')
+  const [deletedRefresh,setDeletedRefresh]=useState(0)
   const [busy,setBusy]=useState(false)
   const [resolveRefunds,setResolveRefunds]=useState(false)
   const [dialog, setDialog] = useState<OpenDialog>(null)
@@ -56,10 +59,12 @@ export default function TransactionsPage() {
   useEffect(()=>{setPage(1)},[search,filter,options])
   useEffect(()=>{
     let current=true
-    setDeleted([])
-    if(showDeleted)void loadDeletedTransactions().then(records=>{if(current)setDeleted(records)}).catch(()=>{if(current)setStorageError('Unable to load recently deleted transactions.')})
+    if(showDeleted){
+      setDeletedLoading(true);setDeletedError('')
+      void loadDeletedTransactions().then(records=>{if(current)setDeleted(records.sort((a,b)=>Date.parse(b.deletedAt!)-Date.parse(a.deletedAt!)))}).catch(()=>{if(current)setDeletedError('Unable to load recently deleted transactions. Check your connection and retry.')}).finally(()=>{if(current)setDeletedLoading(false)})
+    }
     return ()=>{current=false}
-  },[showDeleted,transactions])
+  },[showDeleted,transactions,deletedRefresh])
   const filters={...options,search,type:filter}
   let visible:Transaction[]=[],rangeError=''
   try {visible=selectTransactions(transactions,filters)}catch(error){rangeError=(error as Error).message}
@@ -80,7 +85,7 @@ export default function TransactionsPage() {
   async function confirmRestore(transaction:Transaction){
     if(busy)return
     setBusy(true)
-    try {setTransactions(await restoreTransaction(transaction.id));closeDialog()}
+    try {setTransactions(await restoreTransaction(transaction.id));setDeleted(records=>records.filter(item=>item.id!==transaction.id));closeDialog()}
     catch(error){setStorageError(error instanceof Error?error.message:'Unable to restore transaction.')}
     finally{setBusy(false)}
   }
@@ -153,7 +158,19 @@ export default function TransactionsPage() {
         </section>)}
       </div>
       {pagination.pages>1&&<nav aria-label="Transaction pages" className="mt-5 flex items-center justify-between gap-3"><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)} className="min-h-11 rounded-control border border-line px-4 text-sm disabled:opacity-50">Previous page</button><span className="text-sm">Page {currentPage} of {pagination.pages}</span><button disabled={currentPage>=pagination.pages} onClick={()=>setPage(currentPage+1)} className="min-h-11 rounded-control border border-line px-4 text-sm disabled:opacity-50">Next page</button></nav>}
-      <section className="mt-7 rounded-card border border-line bg-surface p-5" aria-label="Recently deleted"><button type="button" onClick={()=>setShowDeleted(value=>!value)} aria-expanded={showDeleted} className="min-h-11 text-sm font-semibold">Recently deleted</button>{showDeleted&&<><p className="my-3 text-xs text-muted">Recover records within 30 days of deletion. Restore an original expense before its refunds. Refund limits are checked again on restoration.</p>{deleted.length===0?<p className="text-sm text-muted">No recoverable transactions.</p>:<ul>{deleted.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3"><span className="text-sm">{item.description} · {formatINR(item.amountPaise)} · deleted {new Date(item.deletedAt!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</span><button onClick={()=>setDialog({kind:'restore',transaction:item})} className="min-h-11 rounded-control border border-line px-3 text-sm">Restore {item.description}</button></li>)}</ul>}</>}</section>
+      <section className="mt-7 rounded-card border border-line bg-surface p-5" aria-label="Recently deleted">
+        <button type="button" onClick={()=>setShowDeleted(value=>!value)} aria-expanded={showDeleted} aria-controls="recently-deleted-content" className="min-h-11 text-sm font-semibold">Recently deleted</button>
+        {showDeleted&&<div id="recently-deleted-content">
+          <p className="mb-4 mt-2 text-xs leading-5 text-muted">Recover records within 30 days of deletion. Restore an original expense before its refunds. Refund limits are checked again on restoration.</p>
+          {deletedLoading&&<p role="status" className="py-3 text-sm text-muted">Loading recently deleted transactions…</p>}
+          {deletedError&&<div className="py-3"><p role="alert" className="text-sm text-error">{deletedError}</p><button type="button" onClick={()=>setDeletedRefresh(value=>value+1)} className="mt-2 min-h-11 rounded-control border border-line px-3 text-sm">Retry recently deleted</button></div>}
+          {!deletedLoading&&!deletedError&&deleted.length===0&&<p className="py-3 text-sm text-muted">No recoverable transactions.</p>}
+          {deleted.length>0&&<ul aria-label="Deleted transactions" className="divide-y divide-line border-t border-line">{deleted.map(item=><li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-4">
+            <div className="min-w-0"><p id={`deleted-transaction-${item.id}`} className="break-words text-sm font-semibold">{item.description}</p><p className="mt-1 text-sm">{item.refundOf?'Refund':item.type==='income'?'Income':'Expense'} · {formatINR(item.amountPaise)}</p><p className="mt-1 text-xs text-muted">Deleted <time dateTime={item.deletedAt!}>{new Date(item.deletedAt!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'})}</time></p></div>
+            <button type="button" disabled={busy} aria-describedby={`deleted-transaction-${item.id}`} onClick={()=>setDialog({kind:'restore',transaction:item})} className="min-h-11 rounded-control border border-line px-3 text-sm disabled:opacity-50">Restore</button>
+          </li>)}</ul>}
+        </div>}
+      </section>
       <p className="mt-6 text-xs leading-5 text-muted">Saved on the backend for the active guest or signed-in account. Keep guest cookies to retain guest access.</p>
       {recurringSource&&<RecurringRuleDialog source={recurringSource} onClose={()=>setRecurringSource(null)}/>}
       {dialog?.kind === 'entry' && <TransactionDialog transaction={dialog.transaction} splitPayments={dialog.transaction?.splitGroupId?transactions.filter(item=>item.splitGroupId===dialog.transaction!.splitGroupId):undefined} onSave={save} onClose={closeDialog} />}

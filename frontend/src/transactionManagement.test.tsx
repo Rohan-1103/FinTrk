@@ -83,7 +83,10 @@ test('linked refunds reduce displayed totals and explicit related deletion can b
  await user.click(within(confirmation).getByRole('button',{name:'Delete transaction'}))
  expect(loadTransactions()).toEqual([])
  await user.click(screen.getByRole('button',{name:'Recently deleted'}))
- await user.click(await screen.findByRole('button',{name:'Restore Groceries'}))
+ const deletedList=await screen.findByRole('list',{name:'Deleted transactions'})
+ const originalRow=within(deletedList).getByText('Groceries',{exact:true}).closest('li')!
+ expect(within(deletedList).getAllByRole('button').every(button=>button.textContent==='Restore')).toBe(true)
+ await user.click(within(originalRow).getByRole('button',{name:'Restore'}))
  expect(loadTransactions()).toEqual([])
  await user.click(screen.getByRole('button',{name:'Confirm restoration'}))
  expect(loadTransactions().map(item=>item.id)).toEqual([original.id])
@@ -101,4 +104,40 @@ test('split payment breakdown opens the chosen component without inventing anoth
  await user.click(within(dialog).getByRole('button',{name:'Save transaction'}))
  expect(loadTransactions()).toHaveLength(2)
  expect(loadTransactions().find(item=>item.id===cash.id)).toMatchObject({splitGroupId,paymentMethod:'Debit Card'})
+})
+
+test('recently deleted separates record details, sorts newest first and retries a failed load',async()=>{
+ const user=userEvent.setup(),now=Date.now()
+ await setup([item({description:'Older deleted entry',deletedAt:new Date(now-86400000).toISOString()}),item({description:'लंबा विवरण '+ 'long description '.repeat(8),deletedAt:new Date(now).toISOString()})])
+ transactionApi.failReads=true
+ await user.click(screen.getByRole('button',{name:'Recently deleted'}))
+ const section=screen.getByRole('region',{name:'Recently deleted'})
+ expect(await within(section).findByRole('alert')).toHaveTextContent('Check your connection and retry')
+ expect(within(section).queryByText('No recoverable transactions.')).not.toBeInTheDocument()
+ transactionApi.failReads=false
+ await user.click(within(section).getByRole('button',{name:'Retry recently deleted'}))
+ const rows=within(await within(section).findByRole('list',{name:'Deleted transactions'})).getAllByRole('listitem')
+ expect(rows[0]).toHaveTextContent('लंबा विवरण');expect(rows[1]).toHaveTextContent('Older deleted entry')
+ for(const row of rows){
+  const restore=within(row).getByRole('button',{name:'Restore'})
+  expect(restore.textContent).toBe('Restore');expect(restore).toHaveAccessibleDescription()
+  expect(within(row).getByText('Expense · ₹100.00')).toBeInTheDocument()
+  expect(row.querySelector('time')).toHaveAttribute('datetime')
+ }
+})
+
+test('a failed restoration keeps its deleted record and succeeds after retrying confirmation',async()=>{
+ const user=userEvent.setup(),record=item({deletedAt:new Date().toISOString()})
+ await setup([record]);await user.click(screen.getByRole('button',{name:'Recently deleted'}))
+ await user.click(await screen.findByRole('button',{name:'Restore'}))
+ const dialog=screen.getByRole('dialog',{name:'Restore transaction?'})
+ transactionApi.failWrites=true
+ await user.click(within(dialog).getByRole('button',{name:'Confirm restoration'}))
+ expect(await within(dialog).findByRole('alert')).toHaveTextContent('Test backend unavailable')
+ expect(loadTransactions()).toEqual([])
+ expect(screen.getByRole('list',{name:'Deleted transactions'})).toHaveTextContent('Groceries')
+ transactionApi.failWrites=false
+ await user.click(within(dialog).getByRole('button',{name:'Confirm restoration'}))
+ expect(loadTransactions()[0].id).toBe(record.id)
+ expect(await screen.findByText('No recoverable transactions.')).toBeInTheDocument()
 })
