@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import type { InterpretText } from './interpretation.ts'
+import {openDatabase} from './database.ts'
 
 const now = new Date('2026-11-29T18:40:00Z')
 const config = readConfig({ GROQ_API_KEY: 'test-only-key' })
@@ -32,9 +33,9 @@ test('without credentials the endpoint uses the labeled deterministic parser and
 test('invalid model output and provider failures return errors without using fake fallback responses', async () => {
   const interpret = vi.fn<InterpretText>().mockResolvedValue({ ...result, transactions: [{ ...result.transactions[0], amountPaise: 'forty' }] })
   const app = createApp(config, undefined, interpret)
-  await request(app).post('/api/assistant/interpret').send({ text: 'spent 40 on chai' }).expect(502)
+  await request(app).post('/api/assistant/interpret').send({ text: 'I bought chai for 40 yesterday' }).expect(502)
   interpret.mockRejectedValue(new Error('private provider info'))
-  const response = await request(app).post('/api/assistant/interpret').send({ text: 'spent 40 on chai' }).expect(502)
+  const response = await request(app).post('/api/assistant/interpret').send({ text: 'I bought chai for 40 yesterday' }).expect(502)
   expect(JSON.stringify(response.body)).not.toContain('private provider info')
   expect(response.body).not.toHaveProperty('proposals')
 })
@@ -46,6 +47,14 @@ test('rejects invalid request bodies, excessive text and malformed JSON', async 
   }
   await request(app).post('/api/assistant/interpret').set('Content-Type', 'application/json').send('{broken').expect(400)
   await request(app).post('/api/assistant/interpret').send({ text: 'x'.repeat(40000) }).expect(413)
+})
+
+test.each([429,503])('provider availability failures report actionable status %s without leaking diagnostics',async(status)=>{
+ const interpret=vi.fn<InterpretText>().mockRejectedValue(Object.assign(new Error('Private provider detail'),{status}))
+ const response=await request(createApp(config,undefined,interpret)).post('/api/assistant/interpret').send({text:'I bought chai for 40 yesterday'}).expect(status)
+ expect(response.body.error).toMatch(status===429?/request limit/:/temporarily unavailable/)
+ expect(JSON.stringify(response.body)).not.toContain('Private provider detail')
+ expect(response.body).not.toHaveProperty('proposals')
 })
 
 test('additional text fills a missing amount and preserves the original command', async () => {
@@ -82,4 +91,29 @@ test('Groq receives clarification context while amounts are grounded only in use
   expect(interpret.mock.calls[0][0]).toContain('Additional user details:\nyes')
   expect(response.body.status).toBe('clarification')
   expect(response.body).not.toHaveProperty('proposals')
+})
+
+test.each([['One thousand','voice'],['1000','manual']] as const)('legacy thousand clarification resolves %s without a provider request or automatic save',async(answer,source)=>{
+ const db=openDatabase(':memory:')
+ try{
+ const interpret=vi.fn<InterpretText>().mockRejectedValue(new Error('No model request needed'))
+ const owner=request.agent(createApp(config,undefined,interpret,()=>now,db))
+ const resolved=await owner.post('/api/assistant/interpret').send({text:answer,source,clarification:{command:'Today I spent rupees thousand on food.',question:'Please confirm the exact rupee amount for food.'}}).expect(200)
+ expect(interpret).not.toHaveBeenCalled()
+ expect(resolved.body.status).toBe('proposals')
+ expect(resolved.body.mode).toBe('parser')
+ expect(resolved.body.proposals).toHaveLength(1)
+ expect(resolved.body.proposals[0]).toMatchObject({amountPaise:100000,description:'food',category:'Food & Drink',source,timePrecision:'day'})
+ expect((await owner.get('/api/transactions')).body).toEqual([])
+ const records=resolved.body.proposals.map((proposal:object)=>({...proposal,id:crypto.randomUUID()}))
+ await owner.post('/api/transactions/batch').set('Idempotency-Key',records[0].id).send({transactions:records}).expect(200)
+ expect((await owner.get('/api/transactions')).body).toMatchObject([{id:records[0].id,amountPaise:100000,source}])
+ }finally{db.close()}
+})
+
+test('numeric clarification retains the original date and payment method without relying on the provider',async()=>{
+ const interpret=vi.fn<InterpretText>().mockRejectedValue(new Error('No model call needed'))
+ const response=await request(createApp(config,undefined,interpret,()=>now)).post('/api/assistant/interpret').send({text:'One thousand',source:'voice',clarification:{command:'I spent rupees thousand on food yesterday via UPI',question:'Please confirm the exact amount.'}}).expect(200)
+ expect(response.body.proposals[0]).toMatchObject({amountPaise:100000,paymentMethod:'UPI',dateTime:'2026-11-28T18:40:00.000Z',source:'voice'})
+ expect(interpret).not.toHaveBeenCalled()
 })

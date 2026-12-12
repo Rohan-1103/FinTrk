@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 type RecordingState = {
   status: 'idle' | 'requesting' | 'listening' | 'stopping' | 'recorded' | 'error'
-  permission: 'Requesting' | 'Granted' | 'Denied' | 'Unavailable'
+  permission: 'Not requested' | 'Requesting' | 'Granted' | 'Denied' | 'Unavailable'
   duration: number
   audioUrl: string
   audioBlob: Blob | null
@@ -19,7 +19,7 @@ type Resources = {
   interval?: ReturnType<typeof setInterval>
 }
 
-export function useAudioRecording() {
+export function useAudioRecording(autoStart=true) {
   const [state, setState] = useState<RecordingState>({ status: 'requesting', permission: 'Requesting', duration: 0, audioUrl: '', audioBlob: null, error: '', analyser: null })
   const resources = useRef<Resources>({})
   const generation = useRef(0)
@@ -131,9 +131,10 @@ export function useAudioRecording() {
   }, [fail, release, revokeAudio, stop])
 
   useEffect(() => {
-    void start()
+    if(autoStart&&navigator.onLine!==false&&document.visibilityState!=='hidden')void start()
+    else setState(previous=>({...previous,status:'idle',permission:autoStart?'Unavailable':'Not requested'}))
     return () => { generation.current++; release(true); revokeAudio() }
-  }, [start, release, revokeAudio])
+  }, [autoStart, start, release, revokeAudio])
 
   const cancel = useCallback(() => {
     generation.current++
@@ -141,6 +142,14 @@ export function useAudioRecording() {
     revokeAudio()
     setState(previous => ({ ...previous, status: 'idle', duration: 0, audioUrl: '', audioBlob: null, error: '', analyser: null }))
   }, [release, revokeAudio])
+
+  useEffect(()=>{
+    const hidden=()=>{if(document.visibilityState==='hidden')cancel()}
+    document.addEventListener('visibilitychange',hidden)
+    window.addEventListener('pagehide',cancel)
+    window.addEventListener('fintrk:stop-microphone',cancel)
+    return()=>{document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',cancel);window.removeEventListener('fintrk:stop-microphone',cancel)}
+  },[cancel])
 
   return { ...state, stop, cancel, recordAgain: start }
 }

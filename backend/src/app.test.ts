@@ -29,12 +29,15 @@ beforeAll(async () => {
   await mkdir(join(frontend, 'assets'))
   await writeFile(join(frontend, 'index.html'), '<!doctype html><div id="root">FinTrk production shell</div>')
   await writeFile(join(frontend, 'assets', 'app.js'), 'console.log("FinTrk")')
+  await writeFile(join(frontend,'offline-worker.js'),'self.addEventListener("fetch",()=>{})')
+  await writeFile(join(frontend,'manifest.webmanifest'),JSON.stringify({name:'FinTrk',display:'standalone'}))
+  await writeFile(join(frontend,'offline.html'),'<!doctype html><h1>You are offline</h1>')
 })
 afterAll(async () => { await rm(frontend, { recursive: true, force: true }) })
 
 test('serves compiled assets and the SPA on direct navigation to every application route', async () => {
   const server = createApp(readConfig({}), undefined, undefined, undefined, undefined, undefined, frontend)
-  for (const route of ['/', '/transactions', '/goals', '/profile']) {
+  for (const route of ['/', '/transactions', '/goals', '/profile', '/insights']) {
     const response = await request(server).get(route).set('Accept', 'text/html').expect(200).expect('Content-Type', /html/)
     expect(response.text).toContain('FinTrk production shell')
   }
@@ -53,6 +56,13 @@ test('SPA serving does not mask missing API endpoints, assets or non-HTML reques
   }
   await request(server).get('/profile').set('Accept', 'application/json').expect(404)
   await request(server).post('/profile').expect(404)
+})
+
+test('SPEC 33 worker, manifest and offline page revalidate so deployment updates are discoverable',async()=>{
+ const server=createApp(readConfig({}),undefined,undefined,undefined,undefined,undefined,frontend)
+ await request(server).get('/offline-worker.js').expect(200).expect('Cache-Control','no-cache').expect('Content-Type',/javascript/)
+ await request(server).get('/manifest.webmanifest').expect(200).expect('Cache-Control','no-cache').expect('Content-Type',/manifest\+json/)
+ await request(server).get('/offline.html').expect(200).expect('Cache-Control','no-cache').expect('Content-Type',/html/)
 })
 
 test('packaged app keeps local guest access and supported text interpretation without credentials', async () => {

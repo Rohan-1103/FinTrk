@@ -1,11 +1,16 @@
+import {Link} from 'react-router-dom'
+import RecurringRuleDialog from './RecurringRuleDialog'
+import {historyPage, selectTransactions, summarizeTransactions, type HistoryFilters} from '@fintrk/transactions/transactionManagement'
+import {reportingDate} from '@fintrk/transactions/financialCalculations'
+import {formatTransactionDate} from './transactionModel'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Search, Trash2, Wallet } from 'lucide-react'
 import Modal from './Modal'
 import TransactionDialog from './TransactionDialog'
-import { deleteTransaction, loadTransactions, saveTransaction, subscribeToTransactions, transactionsAreLoading, refreshTransactions, readLocalTransactions, importLocalTransactions } from './transactionStorage'
-import { formatINR, localDateTime, type Transaction } from './transactionModel'
+import { loadDeletedTransactions, restoreTransaction, deleteTransaction, loadTransactions, saveTransaction, subscribeToTransactions, transactionsAreLoading, refreshTransactions, readLocalTransactions, importLocalTransactions } from './transactionStorage'
+import { formatINR, categories, paymentMethods, type Transaction } from './transactionModel'
 
-type OpenDialog = { kind: 'entry'; transaction?: Transaction } | { kind: 'delete'; transaction: Transaction } | null
+type OpenDialog = { kind: 'entry'; transaction?: Transaction } | { kind: 'delete'; transaction: Transaction } | {kind:'refund';transaction:Transaction} | {kind:'restore';transaction:Transaction} | null
 
 export default function TransactionsPage() {
   const [initial] = useState(() => {
@@ -14,8 +19,16 @@ export default function TransactionsPage() {
   })
   const [transactions, setTransactions] = useState(initial.transactions)
   const [storageError, setStorageError] = useState(initial.error)
+  const [recurringSource,setRecurringSource]=useState<Transaction|null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [tagFilter,setTagFilter]=useState('')
+  const [options,setOptions]=useState<HistoryFilters>({sort:'date',direction:'desc'})
+  const [page,setPage]=useState(1)
+  const [showDeleted,setShowDeleted]=useState(false)
+  const [deleted,setDeleted]=useState<Transaction[]>([])
+  const [busy,setBusy]=useState(false)
+  const [resolveRefunds,setResolveRefunds]=useState(false)
   const [dialog, setDialog] = useState<OpenDialog>(null)
   const closeDialog = useCallback(() => { setDialog(null); setStorageError('') }, [])
 
@@ -30,26 +43,47 @@ export default function TransactionsPage() {
   }
 
   async function confirmDelete(transaction: Transaction) {
+    if(busy)return
+    setBusy(true)
     try {
-      setTransactions(await deleteTransaction(transaction.id))
+      setTransactions(await deleteTransaction(transaction.id,undefined,resolveRefunds))
       closeDialog()
-    } catch {
-      setStorageError('Unable to delete this transaction. It has not been removed. Please try again.')
-    }
+    } catch(error) {
+      setStorageError(`Unable to delete this transaction. ${error instanceof Error?error.message:'Please try again.'}`)
+    } finally {setBusy(false)}
   }
 
-  const query = search.trim().toLocaleLowerCase('en-IN')
-  // Storage keeps insertion order. Reverse the filtered copy so stable date sorting
-  // shows the latest addition first when transactions share the same timestamp.
-  const visible = transactions.filter(transaction =>
-    (filter === 'all' || transaction.type === filter) &&
-    `${transaction.description} ${transaction.category} ${transaction.paymentMethod}`.toLocaleLowerCase('en-IN').includes(query),
-  ).reverse().sort((a, b) => Date.parse(b.dateTime) - Date.parse(a.dateTime))
-  const groups = new Map<string, Transaction[]>()
-  visible.forEach(transaction => {
-    const date = localDateTime(new Date(transaction.dateTime)).split('T')[0]
-    groups.set(date, [...(groups.get(date) ?? []), transaction])
+  useEffect(()=>{setPage(1)},[search,filter,options])
+  useEffect(()=>{
+    let current=true
+    setDeleted([])
+    if(showDeleted)void loadDeletedTransactions().then(records=>{if(current)setDeleted(records)}).catch(()=>{if(current)setStorageError('Unable to load recently deleted transactions.')})
+    return ()=>{current=false}
+  },[showDeleted,transactions])
+  const filters={...options,search,type:filter}
+  let visible:Transaction[]=[],rangeError=''
+  try {visible=selectTransactions(transactions,filters)}catch(error){rangeError=(error as Error).message}
+  let totals:ReturnType<typeof summarizeTransactions>|undefined
+  try {totals=summarizeTransactions(visible)}catch(error){rangeError=(error as Error).message}
+  const pagination=rangeError?{items:[],total:0,pages:0}:historyPage(transactions,filters,Math.min(page,Math.max(1,Math.ceil(visible.length/25))))
+  const currentPage=Math.min(page,Math.max(1,pagination.pages))
+  const groups:[string,Transaction[]][]=[]
+  pagination.items.forEach(transaction=>{
+    const date=reportingDate(transaction.dateTime)
+    const last=groups.at(-1)
+    if(last?.[0]===date)last[1].push(transaction);else groups.push([date,[transaction]])
   })
+  const dateLabel=(date:string)=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'long',year:'numeric'}).format(new Date(`${date}T12:00:00+05:30`))
+  const fieldClass='min-h-12 w-full rounded-control border border-line bg-surface px-3 text-sm'
+  const setOption=(key:keyof HistoryFilters,value:string)=>setOptions(previous=>({...previous,[key]:value}))
+  const linkedRefunds=dialog?transactions.filter(item=>item.refundOf===dialog.transaction?.id):[]
+  async function confirmRestore(transaction:Transaction){
+    if(busy)return
+    setBusy(true)
+    try {setTransactions(await restoreTransaction(transaction.id));closeDialog()}
+    catch(error){setStorageError(error instanceof Error?error.message:'Unable to restore transaction.')}
+    finally{setBusy(false)}
+  }
 
   return (
     <main className="py-10 sm:py-14">
@@ -57,6 +91,7 @@ export default function TransactionsPage() {
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">Your everyday money</p>
           <h1 className="text-3xl font-semibold tracking-tight">Transactions</h1>
+          <Link to="/reports" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline">Reports and Export</Link>
           <p className="mt-3 text-sm leading-6 text-muted">Keep a record of what comes in and what goes out.</p>
         </div>
         <button type="button" disabled={Boolean(storageError)} onClick={() => setDialog({ kind: 'entry' })} className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50"><Plus size={18} aria-hidden="true" />Add transaction</button>
@@ -70,10 +105,20 @@ export default function TransactionsPage() {
         <div>
           <label htmlFor="transaction-filter" className="sr-only">Filter by transaction type</label>
           <select id="transaction-filter" value={filter} onChange={event => setFilter(event.target.value)} className="min-h-12 w-full rounded-control border border-line bg-surface px-4 text-sm sm:w-44">
-            <option value="all">All transactions</option><option value="income">Income</option><option value="expense">Expense</option>
+            <option value="all">All transactions</option><option value="income">Income</option><option value="expense">Expense</option><option value="refund">Refunds</option>
           </select>
         </div>
       </div>
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="text-xs font-medium">Category filter<select value={options.category || ''} onChange={event=>setOption('category',event.target.value)} className={fieldClass}><option value="">All categories</option>{categories.map(value=><option key={value}>{value}</option>)}</select></label>
+        <label className="text-xs font-medium">Payment method filter<select value={options.paymentMethod || ''} onChange={event=>setOption('paymentMethod',event.target.value)} className={fieldClass}><option value="">All payment methods</option>{paymentMethods.map(value=><option key={value}>{value}</option>)}</select></label>
+        <label className="text-xs font-medium">Filter tags (all, comma-separated)<input value={tagFilter} onChange={event=>{setTagFilter(event.target.value);setOptions(previous=>({...previous,tags:event.target.value.split(',').filter(tag=>tag.trim())}))}} className={fieldClass}/></label>
+        <label className="text-xs font-medium">From date (India)<input type="date" value={options.start || ''} onChange={event=>setOption('start',event.target.value)} className={fieldClass}/></label>
+        <label className="text-xs font-medium">To date (India)<input type="date" value={options.end || ''} onChange={event=>setOption('end',event.target.value)} className={fieldClass}/></label>
+        <label className="text-xs font-medium">Sort transactions<select value={`${options.sort}-${options.direction}`} onChange={event=>{const [sort,direction]=event.target.value.split('-');setOptions(previous=>({...previous,sort:sort as HistoryFilters['sort'],direction:direction as HistoryFilters['direction']}))}} className={fieldClass}><option value="date-desc">Date: newest first</option><option value="date-asc">Date: oldest first</option><option value="amount-desc">Amount: highest first</option><option value="amount-asc">Amount: lowest first</option><option value="category-asc">Category: A–Z</option><option value="category-desc">Category: Z–A</option></select></label>
+      </div>
+      <button type="button" onClick={()=>{setSearch('');setFilter('all');setTagFilter('');setOptions({sort:'date',direction:'desc'})}} className="mb-5 min-h-11 rounded-control border border-line px-4 text-sm">Clear filters</button>
+      {rangeError?<p role="alert" className="mb-4 text-sm text-error">{rangeError}</p>:totals&&<section aria-label="Filtered totals" className="mb-6 rounded-card border border-line bg-surface p-4"><p className="mb-3 text-sm">{visible.length} matching transactions · totals across all matching pages</p><dl className="grid gap-3 sm:grid-cols-3"><div><dt className="text-xs text-muted">Income</dt><dd>{formatINR(totals.incomePaise)}</dd></div><div><dt className="text-xs text-muted">Net expenditure after refunds</dt><dd>{formatINR(totals.expenditurePaise)}</dd></div><div><dt className="text-xs text-muted">Net savings</dt><dd>{formatINR(totals.netPaise)}</dd></div></dl></section>}
       <LocalTransactionImport />
       {storageError && !dialog && <div className="mb-5"><p role={transactionsAreLoading() ? 'status' : 'alert'} className="text-sm text-error">{storageError}</p><button type="button" onClick={() => void refreshTransactions().catch(() => undefined)} className="mt-2 min-h-11 text-sm font-semibold text-primary">Retry loading transactions</button></div>}
       {!storageError && visible.length === 0 && <section className="rounded-card border border-line bg-surface px-6 py-14 text-center">
@@ -82,33 +127,45 @@ export default function TransactionsPage() {
         <p className="mt-2 text-sm leading-6 text-muted">{transactions.length === 0 ? 'Add your first income or expense to get started.' : 'Try a different search or transaction type.'}</p>
       </section>}
       <div className="space-y-6">
-        {Array.from(groups, ([date, items]) => <section key={date} aria-label={new Date(items[0].dateTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}>
-          <h2 className="mb-3 text-sm font-semibold text-muted">{new Date(items[0].dateTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+        {groups.map(([date, items],groupIndex) => <section key={`${date}-${groupIndex}`} aria-label={dateLabel(date)}>
+          <h2 className="mb-3 text-sm font-semibold text-muted">{dateLabel(date)}</h2>
           <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {items.map(transaction => <li key={transaction.id} className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-secondary text-primary">{transaction.type === 'income' ? <ArrowDownLeft size={20} aria-hidden="true" /> : <ArrowUpRight size={20} aria-hidden="true" />}</span>
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-secondary text-primary">{(transaction.type === 'income' || transaction.refundOf) ? <ArrowDownLeft size={20} aria-hidden="true" /> : <ArrowUpRight size={20} aria-hidden="true" />}</span>
               <div className="min-w-0 flex-1 basis-32">
                 <p className="break-words text-sm font-semibold">{transaction.description}</p>
                 <p className="mt-1 text-xs leading-5 text-muted">{transaction.category} · {transaction.paymentMethod}</p>
-                <p className="text-xs leading-5 text-muted"><span className="capitalize">{transaction.type}</span> · <time dateTime={transaction.dateTime}>{new Date(transaction.dateTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</time></p>
+                <p className="text-xs leading-5 text-muted"><span className="capitalize">{transaction.refundOf?'Refund':transaction.type}</span> · <time dateTime={transaction.dateTime}>{transaction.timePrecision?formatTransactionDate(transaction):new Date(transaction.dateTime).toLocaleTimeString('en-IN', { timeZone:'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</time></p>
               </div>
-              <p className={`break-all text-sm font-semibold ${transaction.type === 'income' ? 'text-success' : 'text-error'}`}>{transaction.type === 'income' ? '+' : '−'}{formatINR(transaction.amountPaise)}</p>
-              <div className="ml-auto flex gap-1">
-                <button type="button" aria-label={`Edit ${transaction.description}`} onClick={() => setDialog({ kind: 'entry', transaction })} className="flex size-11 items-center justify-center rounded-control text-muted hover:bg-secondary"><Pencil size={17} aria-hidden="true" /></button>
-                <button type="button" aria-label={`Delete ${transaction.description}`} onClick={() => setDialog({ kind: 'delete', transaction })} className="flex size-11 items-center justify-center rounded-control text-error hover:bg-secondary"><Trash2 size={17} aria-hidden="true" /></button>
+              <p className={`break-all text-sm font-semibold ${(transaction.type === 'income' || transaction.refundOf) ? 'text-success' : 'text-error'}`}>{(transaction.type === 'income' || transaction.refundOf) ? '+' : '−'}{formatINR(transaction.amountPaise)}</p>
+              <div className="basis-full text-xs leading-5 text-muted">
+                {transaction.merchant&&<p>Merchant: {transaction.merchant}</p>}{transaction.notes&&<p className="whitespace-pre-wrap break-words">{transaction.notes}</p>}{transaction.tags?.length? <p>Tags: {transaction.tags.join(', ')}</p>:null}
+                {transaction.refundOf&&<p>Refund of {transactions.find(item=>item.id===transaction.refundOf)?.description || transaction.refundOf}</p>}
+                {transaction.splitGroupId&&<details><summary className="min-h-11 cursor-pointer py-3">Payment breakdown · {formatINR(transactions.filter(item=>item.splitGroupId===transaction.splitGroupId&&!item.refundOf).reduce((sum,item)=>sum+item.amountPaise,0))}</summary><ul>{transactions.filter(item=>item.splitGroupId===transaction.splitGroupId).map(item=><li key={item.id}>{item.paymentMethod}: {formatINR(item.amountPaise)} <button type="button" onClick={()=>setDialog({kind:'entry',transaction:item})} className="min-h-11 px-2 text-primary">Edit {item.paymentMethod} component</button></li>)}</ul></details>}
+              </div>
+              <div className="ml-auto flex flex-wrap gap-1">
+                {transaction.type==='expense'&&!transaction.refundOf&&<button type="button" onClick={()=>setDialog({kind:'refund',transaction})} className="min-h-11 rounded-control px-3 text-xs text-primary">Refund {transaction.description}</button>}
+                {!transaction.refundOf&&<button type="button" aria-label={`Make ${transaction.description} recurring`} onClick={()=>setRecurringSource(transaction)} className="min-h-11 rounded-control border border-line px-2 text-xs text-primary">Repeat</button>}<button type="button" aria-label={`Edit ${transaction.description}`} onClick={() => setDialog({ kind: 'entry', transaction })} className="flex size-11 items-center justify-center rounded-control text-muted hover:bg-secondary"><Pencil size={17} aria-hidden="true" /></button>
+                <button type="button" aria-label={`Delete ${transaction.description}`} onClick={() => {setResolveRefunds(false);setDialog({ kind: 'delete', transaction })}} className="flex size-11 items-center justify-center rounded-control text-error hover:bg-secondary"><Trash2 size={17} aria-hidden="true" /></button>
               </div>
             </li>)}
           </ul>
         </section>)}
       </div>
+      {pagination.pages>1&&<nav aria-label="Transaction pages" className="mt-5 flex items-center justify-between gap-3"><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)} className="min-h-11 rounded-control border border-line px-4 text-sm disabled:opacity-50">Previous page</button><span className="text-sm">Page {currentPage} of {pagination.pages}</span><button disabled={currentPage>=pagination.pages} onClick={()=>setPage(currentPage+1)} className="min-h-11 rounded-control border border-line px-4 text-sm disabled:opacity-50">Next page</button></nav>}
+      <section className="mt-7 rounded-card border border-line bg-surface p-5" aria-label="Recently deleted"><button type="button" onClick={()=>setShowDeleted(value=>!value)} aria-expanded={showDeleted} className="min-h-11 text-sm font-semibold">Recently deleted</button>{showDeleted&&<><p className="my-3 text-xs text-muted">Recover records within 30 days of deletion. Restore an original expense before its refunds. Refund limits are checked again on restoration.</p>{deleted.length===0?<p className="text-sm text-muted">No recoverable transactions.</p>:<ul>{deleted.map(item=><li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3"><span className="text-sm">{item.description} · {formatINR(item.amountPaise)} · deleted {new Date(item.deletedAt!).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</span><button onClick={()=>setDialog({kind:'restore',transaction:item})} className="min-h-11 rounded-control border border-line px-3 text-sm">Restore {item.description}</button></li>)}</ul>}</>}</section>
       <p className="mt-6 text-xs leading-5 text-muted">Saved on the backend for the active guest or signed-in account. Keep guest cookies to retain guest access.</p>
-      {dialog?.kind === 'entry' && <TransactionDialog transaction={dialog.transaction} onSave={save} onClose={closeDialog} />}
+      {recurringSource&&<RecurringRuleDialog source={recurringSource} onClose={()=>setRecurringSource(null)}/>}
+      {dialog?.kind === 'entry' && <TransactionDialog transaction={dialog.transaction} splitPayments={dialog.transaction?.splitGroupId?transactions.filter(item=>item.splitGroupId===dialog.transaction!.splitGroupId):undefined} onSave={save} onClose={closeDialog} />}
+      {dialog?.kind==='refund'&&<TransactionDialog refundOriginal={dialog.transaction} availableRefundPaise={dialog.transaction.amountPaise-linkedRefunds.reduce((sum,item)=>sum+item.amountPaise,0)} onSave={save} onClose={closeDialog}/>}
+      {dialog?.kind==='restore'&&<Modal title="Restore transaction?" onClose={closeDialog}><p className="text-sm text-muted">Restore “{dialog.transaction.description}” to your active history and financial totals?</p>{storageError&&<p role="alert" className="mt-3 text-sm text-error">{storageError}</p>}<div className="mt-5 flex justify-end gap-3"><button disabled={busy} onClick={closeDialog} className="min-h-11 rounded-control border border-line px-4">Cancel</button><button disabled={busy} onClick={()=>void confirmRestore(dialog.transaction)} className="min-h-11 rounded-control bg-primary px-4 text-white">Confirm restoration</button></div></Modal>}
       {dialog?.kind === 'delete' && <Modal title="Delete transaction?" onClose={closeDialog}>
-        <p className="break-words text-sm leading-6 text-muted">Delete “{dialog.transaction.description}” ({formatINR(dialog.transaction.amountPaise)})? This cannot be undone.</p>
+        <p className="break-words text-sm leading-6 text-muted">Delete “{dialog.transaction.description}” ({formatINR(dialog.transaction.amountPaise)})? It can be recovered from Recently deleted for 30 days.</p>
+        {linkedRefunds.length>0&&<label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" checked={resolveRefunds} onChange={event=>setResolveRefunds(event.target.checked)}/>Also move all {linkedRefunds.length} linked refunds to Recently deleted. This explicitly resolves their relationship for deletion.</label>}
         {storageError && <p role="alert" className="mt-3 text-sm text-error">{storageError}</p>}
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={closeDialog} className="min-h-11 rounded-control border border-line px-4 text-sm font-medium">Cancel</button>
-          <button type="button" onClick={() => confirmDelete(dialog.transaction)} className="min-h-11 rounded-control bg-error px-4 text-sm font-semibold text-white">Delete transaction</button>
+          <button type="button" disabled={busy || (linkedRefunds.length>0&&!resolveRefunds)} onClick={() => confirmDelete(dialog.transaction)} className="min-h-11 rounded-control bg-error px-4 text-sm font-semibold text-white">Delete transaction</button>
         </div>
       </Modal>}
     </main>

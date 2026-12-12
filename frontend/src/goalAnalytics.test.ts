@@ -54,10 +54,11 @@ test('ceil division remains exact at the safe-integer paise limit', () => {
   expect((rate - 1n) * 3n).toBeLessThan(BigInt(Number.MAX_SAFE_INTEGER))
 })
 
-test('spending states stay active until period end, even at exactly 100%, and exceed only above target', () => {
+test('spending states approach the limit at 80%, exceed only above target and complete at period end', () => {
   const limit = goal({ type: 'spending', targetPaise: 10000 })
   expect(calculateGoalAnalytics(limit, [], [], now)).toMatchObject({ status: 'active', requiredDailyPaise: null, remainingPaise: 10000 })
-  expect(calculateGoalAnalytics(limit, [], [expense(10000)], now)).toMatchObject({ status: 'active', percentage: 100, remainingPaise: 0 })
+  expect(calculateGoalAnalytics(limit, [], [expense(8000)], now).status).toBe('approaching-limit')
+  expect(calculateGoalAnalytics(limit, [], [expense(10000)], now)).toMatchObject({ status: 'approaching-limit', percentage: 100, remainingPaise: 0 })
   expect(calculateGoalAnalytics(limit, [], [expense(10001)], now)).toMatchObject({ status: 'exceeded-limit', percentage: 100.01, remainingPaise: 0, excessPaise: 1 })
   expect(calculateGoalAnalytics(limit, [], [expense(10000)], new Date('2026-12-01T10:00Z')).status).toBe('completed')
   expect(calculateGoalAnalytics(limit, [], [expense(10001)], new Date('2026-12-01T10:00Z')).status).toBe('exceeded-limit')

@@ -1,7 +1,13 @@
+import {notificationPreferencesSchema,notificationStateSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
+import {reportingDate} from '@fintrk/transactions/financialCalculations'
+import {recurringStateSchema,recurringChangeSchema,generateRecurring,validateRecurringRule,changeRecurringDraft} from '@fintrk/transactions/recurring'
+import type {RecurringState} from '@fintrk/transactions/recurring'
 import { createHmac,createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { transactionSchema, goalSchema, goalStateSchema, contributionSchema, profileSchema } from '@fintrk/transactions'
+import { offlineOperationSchema, mutationConditionSchema, transactionSchema, goalSchema, goalStateSchema, contributionSchema, profileSchema } from '@fintrk/transactions'
+import {createBudgetGoal,materializeBudget,updateBudgetGoal,renewBudgetGoal} from '@fintrk/transactions/budgetCalculations'
+import {validatePlanMutation,validateAllocations} from '@fintrk/transactions/planning'
 import { DatabaseConflict, DatabaseNotFound } from './database.ts'
 import { DatabaseInvalid, DatabaseUnavailable, type Repository } from './repository.ts'
 import type { ServerConfig } from './config.ts'
@@ -21,9 +27,9 @@ export function guestAccessToken(guest: string, secret: string, now = Date.now()
 }
 
 export function accountOwner(userId: string) { return createHash('sha256').update(`account:${uuid.parse(userId)}`).digest('hex') }
-export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string }): Repository {
+export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string },clock:()=>Date=()=>new Date()): Repository {
   if (config.storageMode !== 'supabase' || !config.SUPABASE_URL || !config.SUPABASE_ANON_KEY || !config.SUPABASE_JWT_SECRET) throw new Error('Complete Supabase configuration is required.')
-  async function execute(guest: string, operation: string, payload: unknown = {}) {
+  async function execute(guest: string, operation: string, payload: unknown = {}, rpc = 'fintrk_execute') {
     guestSchema.parse(guest)
     if (identity && guest !== accountOwner(identity.userId)) throw new DatabaseUnavailable()
     const client = createClient(config.SUPABASE_URL!,config.SUPABASE_ANON_KEY!, {
@@ -32,7 +38,7 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
       global: { fetch: transport },
     })
     try {
-      const { data,error } = await client.rpc('fintrk_execute',{ p_operation: operation,p_payload: payload }).abortSignal(AbortSignal.timeout(10_000))
+      const { data,error } = await client.rpc(rpc,{ p_operation: operation,p_payload: payload }).abortSignal(AbortSignal.timeout(10_000))
       if (error) {
         // Never relay provider details, SQL, project keys or tokens to the caller.
         if (error.code === 'PT404') throw new DatabaseNotFound('Record not found.')
@@ -51,28 +57,98 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     if (!result.success) throw new DatabaseUnavailable()
     return result.data
   }
+  function compute<T>(action:()=>T):T{try{return action()}catch(error){if(error instanceof RangeError)throw new DatabaseConflict(error.message);if(error instanceof z.ZodError)throw new DatabaseInvalid('Invalid goal or budget settings.');throw error}}
+  async function budgetState(guest:string):Promise<import('@fintrk/transactions').GoalState>{
+    for(let attempt=0;attempt<3;attempt++){
+      const state=output(goalStateSchema,await execute(guest,'goalState'))
+      const changes=state.goals.flatMap(previous=>{const goal=compute(()=>materializeBudget(previous,clock()));return JSON.stringify(previous)===JSON.stringify(goal)?[]:[{expected:previous,goal}]})
+      if(!changes.length)return state
+      try{return output(goalStateSchema,await execute(guest,'syncBudgets',{changes},'fintrk_budget'))}catch(error){if(!(error instanceof DatabaseConflict)||attempt===2)throw error}
+    }
+    throw new DatabaseConflict('Budget periods changed. Reload and retry.')
+  }
+  async function changeBudget(guest:string,id:string,patch:unknown,requestId?:string){
+    for(let attempt=0;attempt<3;attempt++){
+      const state=await budgetState(guest),previous=state.goals.find(goal=>goal.id===id)
+      if(!previous)throw new DatabaseNotFound('Goal not found.')
+      let goal:import('@fintrk/transactions').Goal
+      try{goal=compute(()=>requestId?renewBudgetGoal(previous,clock()):updateBudgetGoal(previous,goalPatch.parse(patch),clock()));if(goal.type==='savings')compute(()=>validateAllocations(goal,state.contributions))}
+      catch(error){if(requestId){const replay=await execute(guest,'renewalReceipt',{id,requestId},'fintrk_budget');if(replay)return output(goalStateSchema,replay)}throw error}
+      try{return output(goalStateSchema,await execute(guest,requestId?'renewBudget':'updateGoal',{id,expected:previous,goal,...(requestId?{requestId}:{})},'fintrk_budget'))}catch(error){if(!(error instanceof DatabaseConflict)||attempt===2)throw error}
+    }
+    throw new DatabaseConflict('Budget changed. Reload and retry.')
+  }
+  const recurringState=async(guest:string)=>{const state=output(recurringStateSchema,await execute(guest,'state',{},'fintrk_recurring')),today=reportingDate(clock());return {...state,hasMore:state.rules.some(rule=>rule.status==='active'&&!!rule.nextDate&&rule.nextDate<=today)}}
+  const notificationState=async(guest:string)=>output(notificationStateSchema,await execute(guest,'state',{},'fintrk_notifications'))
+  const evaluateNotifications=async(guest:string):Promise<NotificationState>=>{
+    await budgetState(guest)
+    for(let attempt=0;attempt<3;attempt++){
+      const snapshot=output(z.object({records:transactionsSchema,goals:goalStateSchema,recurring:recurringStateSchema,preferences:notificationPreferencesSchema,items:notificationStateSchema.shape.items}),await execute(guest,'snapshot',{},'fintrk_notifications'))
+      const candidates=compute(()=>evaluateAlerts(snapshot,clock()))
+      // CAS compares all source records and the ledger under the owner's SQL lock.
+      const items=mergeAlerts(snapshot.items,candidates,clock())
+      try{return output(notificationStateSchema,await execute(guest,'evaluate',{expected:snapshot,items},'fintrk_notifications'))}catch(error){if(!(error instanceof DatabaseConflict)||attempt===2)throw error}
+    }
+    throw new DatabaseConflict('Financial records changed. Refresh notifications.')
+  }
   return {
     storageMode: 'supabase',
-    forAccount: (userId,accessToken) => openCloudDatabase(config,transport,{ userId,accessToken }),
+    getSheetsData:async guest=>output(z.string().nullable(),await execute(guest,'read',{},'fintrk_sheets')),
+    acquireSheetsLease:async(guest,token,_now)=>output(z.string().nullable(),await execute(guest,'acquire',{token},'fintrk_sheets')),
+    saveSheetsData:async(guest,token,data,_now)=>{output(z.literal(true),await execute(guest,'save',{token,data},'fintrk_sheets'))},
+    releaseSheetsLease:async(guest,token)=>{output(z.literal(true),await execute(guest,'release',{token},'fintrk_sheets'))},
+    notificationState,evaluateNotifications,
+    saveNotificationPreferences:async(guest,expected,preferences)=>{await execute(guest,'preferences',{expected:notificationPreferencesSchema.parse(expected),preferences:notificationPreferencesSchema.parse(preferences)},'fintrk_notifications');return evaluateNotifications(guest)},
+    changeNotification:async(guest,key,action)=>output(z.object({state:notificationStateSchema,claimed:z.boolean()}),await execute(guest,'change',{key:z.string().min(1).max(200).parse(key),action:z.enum(['read','unread','dismiss','claim']).parse(action)},'fintrk_notifications')),
+
+    recurringState,
+    syncRecurring:async(guest)=>{
+      for(let attempt=0;attempt<3;attempt++){
+        const state=await recurringState(guest),generation=compute(()=>generateRecurring(state,clock()))
+        if(!generation.changes.length&&!generation.occurrences.length)return {...state,hasMore:generation.hasMore}
+        try{const result=output(recurringStateSchema,await execute(guest,'sync',generation,'fintrk_recurring'));return {...result,hasMore:generation.hasMore}}catch(error){if(!(error instanceof DatabaseConflict)||attempt===2)throw error}
+      }
+      throw new DatabaseConflict('Recurring rules changed. Refresh before synchronizing.')
+    },
+    changeRecurring:async(guest,input)=>{
+      const value=recurringChangeSchema.parse(input),state=await recurringState(guest)
+      const after=compute(()=>value.operation==='rule'?validateRecurringRule(value.rule,value.expected,state.occurrences.some(item=>item.ruleId===value.rule.id)):changeRecurringDraft(value,clock()))
+      return output(recurringStateSchema,await execute(guest,'change',{input:value,after},'fintrk_recurring'))
+    },
+    confirmPlan:async(guest,input,requestId)=>{
+      const value=compute(()=>validatePlanMutation(input))
+      // Compute managed period snapshots with the same engine used by ordinary goal edits.
+      const after=value.after?compute(()=>value.before?updateBudgetGoal(value.before,value.after!,clock()):createBudgetGoal(value.after!,clock())):null
+      return output(goalStateSchema,await execute(guest,'confirm',{requestId:uuid.parse(requestId),reviewed:value,mutation:{...value,after}},'fintrk_plan'))
+    },
+    forAccount: (userId,accessToken) => openCloudDatabase(config,transport,{ userId,accessToken },clock),
     close: () => {},
     hasGuest: async guest => output(z.boolean(),await execute(guest,'hasGuest')),
     createGuest: async guest => { output(z.literal(true),await execute(guest,'createGuest')) },
+    syncOperation:async(guest,input)=>output(transactionsSchema,await execute(guest,'apply',offlineOperationSchema.parse(input),'fintrk_offline')),
     list: async guest => output(transactionsSchema,await execute(guest,'list')),
+    listDeleted: async guest => output(transactionsSchema,await execute(guest,'listDeleted')),
+    restore: async (guest,id) => output(transactionsSchema,await execute(guest,'restore',{id:uuid.parse(id)})),
     insertBatch: async (guest,records,key) => {
       const valid = transactionsSchema.min(1).max(500).refine(items => new Set(items.map(item => item.id)).size === items.length).parse(records)
       z.string().min(1).max(100).parse(key)
       return output(transactionsSchema,await execute(guest,'insertBatch',{ records: valid,key }))
     },
-    update: async (guest,id,patch) => output(transactionsSchema,await execute(guest,'update',{ id: uuid.parse(id),patch: transactionPatch.parse(patch) })),
-    remove: async (guest,id) => output(transactionsSchema,await execute(guest,'remove',{ id: uuid.parse(id) })),
-    goalState: async guest => output(goalStateSchema,await execute(guest,'goalState')),
-    getGoal: async (guest,id) => output(goalSchema,await execute(guest,'getGoal',{ id: uuid.parse(id) })),
-    createGoal: async (guest,goal) => output(goalStateSchema,await execute(guest,'createGoal',{ goal: goalSchema.parse(goal) })),
-    updateGoal: async (guest,id,patch) => output(goalStateSchema,await execute(guest,'updateGoal',{ id: uuid.parse(id),patch: goalPatch.parse(patch) })),
-    deleteGoal: async (guest,id) => output(goalStateSchema,await execute(guest,'deleteGoal',{ id: uuid.parse(id) })),
-    contribute: async (guest,contribution) => output(goalStateSchema,await execute(guest,'contribute',{ contribution: contributionSchema.parse(contribution) })),
+    update: async (guest,id,patch,condition) => output(transactionsSchema,await execute(guest,'update',{ id: uuid.parse(id),patch: transactionPatch.parse(patch),...(condition ? mutationConditionSchema.parse(condition) : {}) },condition ? 'fintrk_confirm_mutation' : 'fintrk_execute')),
+    remove: async (guest,id,condition,resolveRefunds=false) => output(transactionsSchema,await execute(guest,'remove',{ id: uuid.parse(id),...(resolveRefunds?{resolveRefunds:true}:{}),...(condition ? mutationConditionSchema.parse(condition) : {}) },condition ? 'fintrk_confirm_mutation' : 'fintrk_execute')),
+    goalState:budgetState,
+    getGoal: async (guest,id) => {const goal=(await budgetState(guest)).goals.find(goal=>goal.id===uuid.parse(id));if(!goal)throw new DatabaseNotFound('Goal not found.');return goal},
+    createGoal: async (guest,goal) => output(goalStateSchema,await execute(guest,'createGoal',{ goal: compute(()=>createBudgetGoal(goalSchema.parse(goal),clock())) },'fintrk_budget')),
+    updateGoal: async (guest,id,patch) => changeBudget(guest,uuid.parse(id),patch),
+    renewBudget: async(guest,id,requestId)=>{
+      // Receipts must be checked before computing another future period on a retry.
+      const replay=await execute(guest,'renewalReceipt',{id:uuid.parse(id),requestId:uuid.parse(requestId)},'fintrk_budget')
+      return replay?output(goalStateSchema,replay):changeBudget(guest,id,{},requestId)
+    },
+    deleteGoal: async (guest,id) => output(goalStateSchema,await execute(guest,'deleteGoal',{ id: uuid.parse(id) },'fintrk_budget')),
+    contribute: async (guest,contribution) => output(goalStateSchema,await execute(guest,'contribute',{ contribution: contributionSchema.parse(contribution) },'fintrk_plan')),
     getProfile: async guest => output(profileSchema,await execute(guest,'getProfile')),
     updateProfile: async (guest,patch) => output(profileSchema,await execute(guest,'updateProfile',{ patch: profileSchema.partial().parse(patch) })),
-    resetGuest: async guest => { output(z.literal(true),await execute(guest,'resetGuest')) },
+    resetGuest: async guest => { output(z.literal(true),await execute(guest,'resetGuest',{},'fintrk_notifications')) },
   }
 }

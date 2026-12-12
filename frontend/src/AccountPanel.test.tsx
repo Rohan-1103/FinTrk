@@ -67,6 +67,21 @@ test('invalid sign-in codes retain input and do not change ownership', async () 
   expect(screen.getByLabelText('Sign-in code')).toHaveValue('000000')
   expect(authenticationApi.user).toBeNull()
 })
+
+test('saved light appearance survives repeated sign-out/sign-in transitions on this browser',async()=>{
+ const user=userEvent.setup();profile();await login(user)
+ await user.selectOptions(await screen.findByLabelText('Appearance'),'light')
+ await user.click(screen.getByRole('button',{name:'Save preferences'}))
+ await screen.findByText('Preferences saved.')
+ for(let index=0;index<2;index++){
+ await user.click(screen.getByRole('button',{name:'Sign out'}))
+ await screen.findByLabelText('Account email')
+ expect(screen.getByLabelText('Appearance')).toHaveValue('light')
+ await login(user)
+ expect(await screen.findByLabelText('Appearance')).toHaveValue('light')
+ expect(localStorage.getItem('fintrk.appearance')).toBe('"light"')
+ }
+})
 test('guest migration is explicit, cancellable, and refreshes account data without duplicates', async () => {
   const user = userEvent.setup(),guest = record(); await saveTransaction(guest)
   profile(); await login(user)
@@ -77,7 +92,7 @@ test('guest migration is explicit, cancellable, and refreshes account data witho
   await user.click(within(dialog).getByRole('button',{ name: 'Cancel' }))
   expect(transactionApi.records).toEqual([])
   await user.click(screen.getByRole('button',{ name: 'Migrate guest data' }))
-  await user.click(screen.getByRole('checkbox'))
+  await user.click(within(screen.getByRole('dialog',{name:'Migrate guest data?'})).getByRole('checkbox'))
   await user.click(screen.getByRole('button',{ name: 'Confirm migration' }))
   expect(await screen.findByText(/Guest data migrated/)).toBeInTheDocument()
   await user.click(screen.getByRole('link',{ name: 'Transactions' }))

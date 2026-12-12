@@ -19,7 +19,6 @@ test('default date is the exact current instant, missing payment is Unspecified 
 test.each([
   ['today', null, '2026-11-29T18:40:12.000Z'],
   ['yesterday', null, '2026-11-28T18:40:12.000Z'],
-  ['tomorrow', null, '2026-11-30T18:40:12.000Z'],
   ['2 days ago', '14:30', '2026-11-28T09:00:00.000Z'],
   ['2026-01-01', '00:00', '2025-12-31T18:30:00.000Z'],
   [null, '14:30:15', '2026-11-30T09:00:15.000Z'],
@@ -75,7 +74,7 @@ test('limited parser supports exact decimal amounts, income, multiple commands a
   const response = parse('spent 40.25 on chai via UPI yesterday at 14:30; received 50000 as salary via Bank Transfer')
   expect(response.status).toBe('proposals')
   expect(response.mode).toBe('parser')
-  expect(response.notice).toMatch(/English commands with numeric INR amounts only/)
+  expect(response.notice).toMatch(/Supported exact Indian numeric/)
   if (response.status !== 'proposals') return
   expect(response.proposals[0]).toMatchObject({ type: 'expense', amountPaise: 4025, paymentMethod: 'UPI', dateTime: '2026-11-29T09:00:00.000Z' })
   expect(response.proposals[1]).toMatchObject({ type: 'income', amountPaise: 5000000, category: 'Salary', paymentMethod: 'Bank Transfer', dateTime: now.toISOString() })
@@ -84,10 +83,10 @@ test('limited parser supports exact decimal amounts, income, multiple commands a
 })
 
 test.each([
-  'spent on chai', 'spent forty on chai', 'spent 40', 'spent about 40 on chai', 'spent 40 or 50 on chai',
+  'spent on chai', 'spent 40', 'spent about 40 on chai', 'spent 40 or 50 on chai',
   'spent 0 on chai', 'spent 40.999 on chai', 'spent 40 on tea via magic', 'spent 40 on tea next week',
-  'spent 40 on chai on Monday', 'spent 40 on chai by UPI', 'spent 40 on chai and 50 on bus',
-  'चाय पर चालीस रुपये खर्च किए', 'spent 40 on tea at 25:00', 'yesterday spent 40 on chai tomorrow',
+  'spent 40 on chai on Monday',
+ 'spent 40 on tea at 25:00', 'yesterday spent 40 on chai tomorrow',
 ])('limited parser asks for clarification for unsupported or ambiguous command: %s', text => {
   expect(parse(text).status).toBe('clarification')
 })

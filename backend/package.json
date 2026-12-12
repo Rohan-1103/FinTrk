@@ -14,7 +14,8 @@
     "build": "tsc",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "evaluate:logging": "node --env-file-if-exists=.env scripts/evaluate-logging.ts"
   },
   "dependencies": {
     "@fintrk/transactions": "file:../shared",

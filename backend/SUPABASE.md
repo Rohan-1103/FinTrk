@@ -98,3 +98,62 @@ Then manually verify the unchanged UI against that disposable project:
 5. In browser developer tools, inspect `/api` requests and the built frontend: no Supabase signing secret, project API key or guest JWT should appear. Only Express guest cookies identify the browser. Avoid recording actual credentials in screenshots or reports.
 
 Finally, restore the intended backend environment explicitly. To return to SQLite, clear all three Supabase values and restart Express. The existing SQLite guest cookie and database are retained.
+
+
+## SPEC 21: transaction confirmation migration
+
+After migrations 001 and 002, apply the entire `migrations/003_transaction_corrections.sql` once in the SQL Editor as the database owner. It adds `public.fintrk_confirm_mutation`, an invoker function protected by the existing RLS and guest/account identity. Under the existing owner lock it checks the reviewed transaction snapshot, calls the existing update/remove operation and saves a retry receipt in the same transaction. Existing financial records are retained. Without this migration cloud correction confirmations fail safely; they never fall back to SQLite. No hosted migration is applied automatically by Codex.
+
+
+## SPEC 23: time-precision migration
+
+Apply the entire `migrations/004_transaction_time_precision.sql` once after 001–003. It adds the nullable `timePrecision` field and updates the existing transaction listing, mutation and guest-transfer functions to retain it. Existing exact timestamps remain unchanged. Ordinary records omit null precision in API responses; explicit null in an update clears prior uncertainty. The migration preserves existing function permissions and ownership/RLS behavior. SQLite applies its compatible column addition automatically on opening a database. Hosted migration execution remains a manual deployment step.
+
+## SPEC 24: transaction-management migration
+
+Apply `migrations/005_transaction_management.sql` once after 001–004. The additive `management` JSONB column contains optional merchant, notes, tags, refund links, split group IDs and deletion timestamps. The API flattens these fields; old records retain their original shape and IDs. Active listing excludes deleted records; `listDeleted` and `restore` enforce the 30-day recovery window using the database clock. Existing mutation receipts and expected-record comparisons remain in place.
+
+Updated invoker functions retain metadata during CRUD and guest-to-account transfer. An owner lock and database trigger validate active refund relationships, category/date/type consistency and cumulative caps, including updates and restoration. Removing a linked original requires explicit `resolveRefunds: true` or prior resolution of its refunds. Related deletion is atomic. Direct table deletion that would orphan active refunds is rejected. No hosted migration is automatically applied; local PostgreSQL tests exercise the complete ordered migrations and existing-record compatibility.
+
+## SPEC 25: advanced budget migration
+
+Apply the entire `migrations/006_budget_management.sql` once after 001–005, using an approved deployment account. It adds goal `management` JSONB, allows Monday-based weekly spending goals, and flattens optional budget configuration/period snapshots in existing goal responses. Old rows retain their IDs and response shape. Guest-to-account migration now copies this additive metadata too.
+
+The new invoker `fintrk_budget` RPC uses the existing current-owner RLS and owner lock. The backend's shared TypeScript engine creates period snapshots; expected snapshots protect atomic synchronization and edits. Renewal receipts live in the existing owner-scoped retry table. Managed budgets are archived rather than deleted. No financial balances are stored or calculated by SQL; refunds, transaction corrections and rollover use current eligible records. No hosted migration has been applied automatically.
+
+## SPEC 26: voice-planning migration
+
+Apply the entire `migrations/007_voice_planning.sql` once after 001–006, using an approved deployment account. It adds nullable `direction: withdrawal` on the existing positive-amount contribution records; old additions retain their shape and IDs. Savings archive dates use existing goal metadata, without another goal/budget system.
+
+`fintrk_plan` uses the existing owner identity, RLS, owner lock and retry table. Confirmation compares both the reviewed goal and allocation snapshots, applies the goal change or allocation atomically, and records the reviewed request for safe retries. The allocation trigger rejects a negative or unsafe cumulative theoretical balance. The RPC rejects allocations to archived/non-savings goals and dates outside the goal. Ordinary goal contribution forms reuse the same storage route. Guest transfer retains contribution direction and archived goals. Progress and the linear trajectory remain shared TypeScript calculations; these records never cause transfers or expense entries.
+
+Local tests execute all migrations in PostgreSQL fixtures and test confirmations, withdrawals, isolation, stale snapshots, retries and guest-to-account transfer. No hosted migration has been executed automatically.
+
+## SPEC 28: recurring-transaction migration
+
+Apply the entire `migrations/008_recurring_transactions.sql` once after 001–007, using an approved account. It creates `recurring_rules` and `recurring_occurrences` without rewriting existing transactions. Occurrences have a composite unique key `(guest_id, rule_id, due_date)` and retain pending, confirmed, skipped and cancelled history. Rule JSON contains only confirmed scheduling settings; pending snapshots live separately from actual transaction rows.
+
+`fintrk_recurring` is an invoker RPC under the existing current-owner RLS and owner lock. Shared TypeScript code calculates anchored schedules, month-end clamps and bounded missed-date batches; expected rule snapshots protect synchronization. Completion checks the reviewed occurrence, uses existing `fintrk_execute` transaction insertion and resolves the occurrence in the same transaction. Confirmation receipts reuse the owner-scoped request table. Repeated sync/confirmation cannot recreate a resolved due date, including after the actual transaction is later deleted.
+
+Guest reset now erases recurring data atomically with existing guest data. Guest-to-account transfer retains rules, pending drafts, due-date identity, completed transaction links and retry receipts. Account deletion uses owner-session foreign-key cascades. Local PostgreSQL tests exercise the complete migration sequence, synchronization races, ownership and transfer. No hosted migration has been applied automatically.
+
+
+## SPEC 29: notification migration
+
+Apply the entire `migrations/009_notifications.sql` once after 001–008, using an approved deployment account. It adds owner-scoped `notification_preferences` and `notifications` tables with RLS and cascading foreign keys. It does not alter existing transaction, budget, contribution or recurring records/IDs. The invoker `fintrk_notifications` RPC locks the current owner, reads a consistent financial snapshot, and saves backend TypeScript calculations only if all source records and ledger entries still match. Conflicts retry against fresh records. Read/dismiss state and browser claims persist separately from changing financial conditions.
+
+The replacement guest-migration function also copies preferences and notification history, retaining destination preferences/history on key conflicts. Guest reset removes notification data before the existing recurring/core reset. Account deletion cascades through owner foreign keys. The backend never uses a service-role key for ordinary notification reads/writes.
+
+After migration, restart/redeploy the backend, read `/api/notifications`, then POST `{}` to `/api/notifications/evaluate` from the same FinTrk session. Verify Profile saves preferences, the bell reflects actual saved records, and two owner sessions cannot access each other's notifications. Local PGlite tests execute this actual migration and RPC under authenticated signed claims; hosted gateway acceptance and real OS notification delivery are separate deployment/manual checks. No hosted migration or background push service has been installed by this specification.
+
+
+## SPEC 31: encrypted Google Sheets connection
+
+Apply `migrations/010_google_sheets.sql` once after 001–009. It adds an encrypted account-only connector row with RLS, cascading owner deletion and a lease used to serialize Google operations across backend replicas. It does not copy authorizations from guests, change existing financial data or require a new financial repository. Configure backend-only Google credentials and an independent encryption key only after reading [SHEETS.md](SHEETS.md). No hosted migration or real Google authorization was performed automatically. The application remains operational when the optional Google variables are absent.
+
+
+## SPEC 32: offline synchronization migration
+
+Apply `migrations/011_offline_sync.sql` after 001-010 using an approved account. It adds `fintrk_offline` without rewriting financial records. The invoker RPC requires an active verified account and reuses the existing RLS identity, owner row lock and transaction-request receipt table. A receipt and mutation commit atomically; retries return current committed rows without reapplying the mutation. Ordinary updates follow server commit order. Deletes compare the reviewed snapshot under the same lock; missing/deleted records reject updates and deletions. The backend sync route additionally requires the expected account UUID, so pending data cannot fall back into guest storage or another account. No service-role bypass is used for transaction synchronization.
+
+No hosted migration was executed automatically. Run the local cloudDatabase integration tests before deployment and follow the SPEC 32 manual checklist in the project README after applying the migration.

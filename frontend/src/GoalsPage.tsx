@@ -1,3 +1,6 @@
+import {useLocation} from 'react-router-dom'
+import RecurringSection from './RecurringSection'
+import BudgetDetails from './BudgetDetails'
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Target, Trash2 } from 'lucide-react'
 import { type Goal } from './goalModel'
@@ -21,9 +24,11 @@ function readState() {
 type OpenDialog = { kind: 'goal'; goal?: Goal } | { kind: 'contribution' | 'delete'; goal: Goal } | null
 
 export default function GoalsPage() {
+  const location=useLocation()
   const [state, setState] = useState(readState)
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<OpenDialog>(null)
+  const [showArchived,setShowArchived]=useState(false)
   const [error, setError] = useState('')
   const close = useCallback(() => { setDialog(null); setError('') }, [])
   useEffect(() => {
@@ -49,15 +54,16 @@ export default function GoalsPage() {
     <LegacyGoalImport />
     {state.transactionsError && <p role="alert" className="mt-6 text-sm text-error">{state.transactionsError}</p>}
     {!state.goalsError && state.goals.goals.length === 0 && <section className="mt-8 rounded-card border border-line bg-surface px-6 py-14 text-center"><Target size={30} aria-hidden="true" className="mx-auto mb-5 text-primary" /><h2 className="text-lg font-semibold">No goals yet</h2><p className="mt-2 text-sm leading-6 text-muted">Create a savings goal or spending limit to get started.</p></section>}
+    <label className="mt-5 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={showArchived} onChange={event=>setShowArchived(event.target.checked)}/>Show archived budgets and goals</label>
     <div className="mt-8 grid gap-5 lg:grid-cols-2">
-      {state.goals.goals.map(goal => {
+      {state.goals.goals.filter(goal=>showArchived||location.hash===`#goal-${goal.id}`||(!goal.budget?.archivedOn&&!goal.archivedOn)).map(goal => {
         let progress: ReturnType<typeof calculateGoalAnalytics> | null = null
         let progressError = ''
         try { if (!(goal.type === 'spending' && state.transactionsError)) progress = calculateGoalAnalytics(goal, state.goals.contributions, state.transactions, now) }
         catch { progressError = 'Progress exceeds the supported amount range and cannot be shown accurately.' }
-        return <section key={goal.id} aria-label={goal.name} className="min-w-0 rounded-card border border-line bg-surface p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-medium text-primary">{goal.type === 'savings' ? 'Savings goal' : 'Spending limit'} · <span className="capitalize">{goal.period}</span></p><h2 className="mt-2 break-words text-xl font-semibold">{goal.name}</h2></div><div className="flex shrink-0"><button type="button" aria-label={`Edit ${goal.name}`} onClick={() => setDialog({ kind: 'goal', goal })} className="flex size-11 items-center justify-center rounded-control text-muted hover:bg-secondary"><Pencil size={17} aria-hidden="true" /></button><button type="button" aria-label={`Delete ${goal.name}`} onClick={() => setDialog({ kind: 'delete', goal })} className="flex size-11 items-center justify-center rounded-control text-error hover:bg-secondary"><Trash2 size={17} aria-hidden="true" /></button></div></div>
-          <p className="mt-3 text-xs leading-5 text-muted">{goal.startDate} to {goal.endDate} · Asia/Kolkata{goal.type === 'spending' && ` · ${goal.category ?? 'All expense categories'}`}</p>
+        return <section id={`goal-${goal.id}`} key={goal.id} aria-label={goal.name} className="min-w-0 rounded-card border border-line bg-surface p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-medium text-primary">{goal.type === 'savings' ? 'Savings goal' : 'Spending limit'} · <span className="capitalize">{goal.period}</span></p><h2 className="mt-2 break-words text-xl font-semibold">{goal.name}</h2></div><div className="flex shrink-0"><button type="button" aria-label={`Edit ${goal.name}`} onClick={() => setDialog({ kind: 'goal', goal })} className="flex size-11 items-center justify-center rounded-control text-muted hover:bg-secondary"><Pencil size={17} aria-hidden="true" /></button>{!goal.budget&&<button type="button" aria-label={`Delete ${goal.name}`} onClick={() => setDialog({ kind: 'delete', goal })} className="flex size-11 items-center justify-center rounded-control text-error hover:bg-secondary"><Trash2 size={17} aria-hidden="true" /></button>}</div></div>
+          <p className="mt-3 text-xs leading-5 text-muted">{progress&&'budgetPeriod' in progress?progress.budgetPeriod.startDate:goal.startDate} to {progress&&'budgetPeriod' in progress?progress.budgetPeriod.endDate:goal.endDate} · Asia/Kolkata{goal.type === 'spending' && ` · ${goal.category ?? 'All expense categories'}`}</p>
           {progress ? <>
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 text-xs">
               <div><dt className="text-muted">Target amount</dt><dd className="mt-1 break-all text-lg font-semibold">{formatINR(goal.targetPaise)}</dd></div>
@@ -71,9 +77,10 @@ export default function GoalsPage() {
             {progress.matchingCount === 0 && <p className="mt-3 text-sm text-muted">{goal.type === 'savings' ? 'No contributions in this period yet.' : 'No matching expenses in this period yet.'}</p>}
           </> : <p role="alert" className="mt-5 text-sm text-error">{progressError || 'Spending-limit progress is unavailable.'}</p>}
           {goal.type === 'savings' ? <><button type="button" onClick={() => setDialog({ kind: 'contribution', goal })} className="mt-5 min-h-11 rounded-control border border-line px-4 text-sm font-semibold text-primary">Add contribution</button><p className="mt-3 text-xs leading-5 text-muted">Contributions are tracked separately and never counted as expenses.</p></> : <p className="mt-5 text-xs leading-5 text-muted">Updates automatically from matching expense transactions.</p>}
+          {goal.type==='spending'&&!state.transactionsError&&<BudgetDetails goal={goal} transactions={state.transactions} now={now}/>}
           {progress && <div className="mt-4 border-t border-line pt-4">
             <p className={`text-xs font-semibold ${progress.status === 'exceeded-limit' || progress.status === 'expired' ? 'text-error' : 'text-primary'}`}>Status: {goalStatusLabels[progress.status]}</p>
-            {goal.type === 'savings' && <><p className="mt-2 text-xs text-muted">Required daily savings</p><p className="mt-1 text-sm font-semibold text-primary">{progress.requiredDailyPaise === null ? 'Deadline passed' : `${formatINR(progress.requiredDailyPaise)} / day`}</p><p className="mt-1 text-xs leading-5 text-muted">{progress.status === 'completed' ? 'Target achieved. No further savings are required.' : progress.status === 'expired' ? 'The goal expired with an amount still remaining.' : `Rounded up to the next paise over ${progress.savingDays} days, including the first available day and end date.`}</p></>}
+            {goal.type === 'savings' && <><p className="mt-2 text-xs text-muted">Theoretical savings allocations; not a verified bank balance. No money is transferred.</p><p className="mt-2 text-xs text-muted">Required daily savings</p><p className="mt-1 text-sm font-semibold text-primary">{progress.requiredDailyPaise === null ? 'Deadline passed' : `${formatINR(progress.requiredDailyPaise)} / day`}</p><p className="mt-1 text-xs leading-5 text-muted">{progress.status === 'completed' ? 'Target achieved. No further savings are required.' : progress.status === 'expired' ? 'The goal expired with an amount still remaining.' : `Rounded up to the next paise over ${progress.savingDays} days, including the first available day and end date.`}</p></>}
           </div>}
         </section>
       })}
@@ -82,6 +89,7 @@ export default function GoalsPage() {
     {dialog?.kind === 'goal' && <GoalDialog goal={dialog.goal} hasContributions={state.goals.contributions.some(item => item.goalId === dialog.goal?.id)} onClose={close} />}
     {dialog?.kind === 'contribution' && <ContributionDialog goal={dialog.goal} onClose={close} />}
     {dialog?.kind === 'delete' && <Modal title="Delete goal?" onClose={close}><p className="break-words text-sm leading-6 text-muted">Delete “{dialog.goal.name}” and its contributions? This cannot be undone. Transactions are not affected.</p>{error && <p role="alert" className="mt-3 text-sm text-error">{error}</p>}<div className="mt-6 flex justify-end gap-3"><button type="button" onClick={close} className="min-h-11 rounded-control border border-line px-4 text-sm">Cancel</button><button type="button" onClick={() => remove(dialog.goal)} className="min-h-11 rounded-control bg-error px-4 text-sm font-semibold text-white">Delete goal</button></div></Modal>}
+    <RecurringSection />
     <p className="mt-6 text-xs text-muted">Goals and contributions are saved on the backend for the active guest or signed-in account.</p>
   </main>
 }

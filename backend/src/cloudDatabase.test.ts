@@ -1,6 +1,7 @@
+import {defaultNotificationPreferences,unreadNotificationCount} from '@fintrk/transactions/notifications'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { randomUUID,createHash,createHmac } from 'node:crypto'
+import { randomUUID,createHash,createHmac,randomBytes } from 'node:crypto'
 import { beforeAll, afterAll, expect, test } from 'vitest'
 import request from 'supertest'
 import { openCloudDatabase } from './cloudDatabase.ts'
@@ -9,10 +10,15 @@ import { createApp } from './app.ts'
 import { DatabaseConflict,DatabaseNotFound } from './database.ts'
 import { DatabaseInvalid,DatabaseUnavailable } from './repository.ts'
 import { AuthFailure,type AuthProvider } from './authentication.ts'
+import {calculateCurrentBudget,defaultBudgetConfig} from '@fintrk/transactions/budgetCalculations'
+import {planningProgress} from '@fintrk/transactions/planning'
+import {type RecurringRule} from '@fintrk/transactions/recurring'
 
 const config = readConfig({ SUPABASE_URL: 'https://sql-test.supabase.co',SUPABASE_ANON_KEY: 'sb_publishable_fintrk_sql_test',SUPABASE_JWT_SECRET: 'sql-test-secret-not-a-live-supabase-project-key' })
 const pg = new PGlite()
 const guestA = 'a'.repeat(64),guestB = 'b'.repeat(64)
+const migrationOwner='c'.repeat(64),migrationRecord={id:randomUUID(),type:'expense',amountPaise:4001,description:'Pre SPEC 24',category:'Food & Drink',paymentMethod:'Cash',dateTime:'2026-11-29T12:00:00.000Z',source:'manual'}
+const legacyBudget={id:randomUUID(),name:'Legacy spending limit',type:'spending',targetPaise:100000,period:'monthly',startDate:'2026-01-01',endDate:'2026-01-31',category:null}
 beforeAll(async () => {
   await pg.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; grant usage on schema auth to authenticated;
@@ -22,6 +28,18 @@ beforeAll(async () => {
     grant execute on function auth.jwt() to authenticated;`)
   await pg.exec(readFileSync(new URL('../migrations/001_supabase.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/002_auth.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/003_transaction_corrections.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/004_transaction_time_precision.sql',import.meta.url),'utf8'))
+  await sqlAs(migrationOwner,'createGuest')
+  await sqlAs(migrationOwner,'insertBatch',{records:[migrationRecord],key:'migration-fixture'})
+  await pg.exec(readFileSync(new URL('../migrations/005_transaction_management.sql',import.meta.url),'utf8'))
+  await sqlAs(migrationOwner,'createGoal',{goal:legacyBudget})
+  await pg.exec(readFileSync(new URL('../migrations/006_budget_management.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/007_voice_planning.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/008_recurring_transactions.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/009_notifications.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/010_google_sheets.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/011_offline_sync.sql',import.meta.url),'utf8'))
 },30_000)
 afterAll(async () => { await pg.close() })
 
@@ -39,7 +57,7 @@ const transport: typeof fetch = async (_url,options) => {
     const result = await pg.transaction(async tx => {
       await tx.exec('set local role authenticated')
       await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)])
-      return (await tx.query<{ result: unknown }>('select public.fintrk_execute($1,$2::jsonb) as result',[payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
+      return (await tx.query<{ result: unknown }>(String(_url).endsWith('/fintrk_offline') ? 'select public.fintrk_offline($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_confirm_mutation') ? 'select public.fintrk_confirm_mutation($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_sheets')?'select public.fintrk_sheets($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_notifications')?'select public.fintrk_notifications($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_recurring')?'select public.fintrk_recurring($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_plan')?'select public.fintrk_plan($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_budget')?'select public.fintrk_budget($1,$2::jsonb) as result':'select public.fintrk_execute($1,$2::jsonb) as result',[payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
     })
     return new Response(JSON.stringify(result),{ headers: { 'Content-Type': 'application/json' } })
   } catch (error) {
@@ -47,6 +65,11 @@ const transport: typeof fetch = async (_url,options) => {
   }
 }
 const repository = openCloudDatabase(config,transport)
+test('SPEC 24 migration preserves existing cloud records and IDs with no metadata defaults in API',async()=>{
+ expect(await repository.list(migrationOwner)).toEqual([migrationRecord])
+ await repository.update(migrationOwner,migrationRecord.id,{merchant:'Tea shop',notes:'Preserved',tags:['Home','home']})
+ expect((await repository.list(migrationOwner))[0]).toMatchObject({...migrationRecord,merchant:'Tea shop',tags:['home']})
+})
 const transaction = (overrides = {}) => ({ id: randomUUID(),type: 'expense' as const,amountPaise: 4001,description: "Chai '); drop table transactions; --",category: 'Food & Drink' as const,paymentMethod: 'UPI' as const,dateTime: '2026-11-29T12:00:00.000Z',source: 'voice' as const,...overrides })
 const goal = (overrides = {}) => ({ id: randomUUID(),name: 'Emergency savings',type: 'savings' as const,targetPaise: 100000,period: 'monthly' as const,startDate: '2026-11-01',endDate: '2026-11-30',category: null,...overrides })
 
@@ -163,7 +186,7 @@ test('cloud outage returns 503, does not rotate an existing guest cookie, and ne
   await expect(broken.hasGuest(createHash('sha256').update('test-cookie').digest('hex'))).rejects.toBeInstanceOf(DatabaseUnavailable)
 })
 
-async function accountFixture() {
+async function accountFixture(googleTransport?:typeof fetch) {
   const users = [ { id: randomUUID(),email: 'first@example.test' },{ id: randomUUID(),email: 'second@example.test' } ]
   const sent: { email: string; create: boolean }[] = [],deleted: string[] = []
   const sessions = new Map<string,{ userId: string; refresh: string }>()
@@ -214,8 +237,8 @@ async function accountFixture() {
       })
     },
   }
-  const authConfig = readConfig({ SUPABASE_URL: config.SUPABASE_URL,SUPABASE_ANON_KEY: config.SUPABASE_ANON_KEY,SUPABASE_JWT_SECRET: config.SUPABASE_JWT_SECRET,SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_auth_test_fixture' })
-  const app = createApp(authConfig,undefined,undefined,() => new Date(Date.now()+flags.offset),repository,provider)
+  const authConfig = readConfig({ SUPABASE_URL: config.SUPABASE_URL,SUPABASE_ANON_KEY: config.SUPABASE_ANON_KEY,SUPABASE_JWT_SECRET: config.SUPABASE_JWT_SECRET,SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_auth_test_fixture',...(googleTransport?{GOOGLE_CLIENT_ID:'cloud-fixture-google-client',GOOGLE_CLIENT_SECRET:'cloud-fixture-google-secret',GOOGLE_REDIRECT_URI:'http://127.0.0.1/api/sheets/callback',GOOGLE_TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64')}:{}) })
+  const app = createApp(authConfig,undefined,undefined,() => new Date(Date.now()+flags.offset),repository,provider,undefined,googleTransport)
   const first = request.agent(app),second = request.agent(app)
   async function login(agent: typeof first,email = users[0].email) {
     await agent.post('/api/auth/code').send({ email }).expect(200)
@@ -352,3 +375,371 @@ async function sqlAs(guest: string,operation: string,payload: unknown) {
     return (await tx.query<{ result: unknown }>('select public.fintrk_execute($1,$2::jsonb) as result',[operation,JSON.stringify(payload)])).rows[0].result
   })
 }
+
+test('conditional cloud mutations check snapshots atomically, isolate owners and persist retry receipts',async () => {
+  const first=transaction({description:'Cloud correction fixture'})
+  await repository.insertBatch(guestA,[first],'batch:correction')
+  const update={expected:first,requestId:randomUUID()}
+  await expect(repository.update(guestB,first.id,{amountPaise:3500},update)).rejects.toBeInstanceOf(DatabaseNotFound)
+  const changed=(await repository.update(guestA,first.id,{amountPaise:3500},update))[0]
+  expect(changed.amountPaise).toBe(3500)
+  await repository.update(guestA,first.id,{description:'Later edit'})
+  expect((await repository.update(guestA,first.id,{amountPaise:3500},update))[0].description).toBe('Later edit')
+  await expect(repository.update(guestA,first.id,{amountPaise:3000},update)).rejects.toBeInstanceOf(DatabaseConflict)
+  await expect(repository.remove(guestA,first.id,{expected:changed,requestId:randomUUID()})).rejects.toBeInstanceOf(DatabaseConflict)
+  const current=(await repository.list(guestA))[0]
+  const deletion={expected:current,requestId:randomUUID()}
+  expect(await repository.remove(guestA,first.id,deletion)).toEqual([])
+  expect(await repository.remove(guestA,first.id,deletion)).toEqual([])
+  await expect(repository.update(guestA,first.id,{amountPaise:3000},{expected:current,requestId:randomUUID()})).rejects.toBeInstanceOf(DatabaseNotFound)
+  // Recovery preserves the ID and edits; an old receipt must not delete the restored record.
+  await expect(repository.insertBatch(guestA,[first],'batch:correction-recreate')).rejects.toBeInstanceOf(DatabaseConflict)
+  await repository.restore(guestA,first.id)
+  expect(await openCloudDatabase(config,transport).remove(guestA,first.id,deletion)).toEqual([current])
+  await expect(pg.transaction(async connection => {await connection.exec('set local role anon');await connection.query("select public.fintrk_confirm_mutation('remove','{}')")})).rejects.toMatchObject({code:'42501'})
+  await repository.resetGuest(guestA)
+})
+
+test('signed-in correction matching and conditional changes cannot cross account or guest boundaries',async () => {
+ const {first,second,users,login}=await accountFixture()
+ const guestRecord=transaction({description:'chai',amountPaise:4000})
+ await first.post('/api/transactions').send(guestRecord).expect(201)
+ await login(first)
+ const accountRecord=transaction({description:'chai',amountPaise:4000})
+ await first.post('/api/transactions').send(accountRecord).expect(201)
+ await login(second,users[1].email)
+ const command={text:'Change chai from 40 to 35'}
+ const own=await first.post('/api/assistant/interpret').send(command).expect(200)
+ expect(own.body.proposal.candidates.map((item:{before:{id:string}})=>item.before.id)).toEqual([accountRecord.id])
+ expect((await second.post('/api/assistant/interpret').send(command).expect(200)).body.proposal.candidates).toEqual([])
+ const update={expected:accountRecord,requestId:randomUUID(),patch:{amountPaise:3500},confirmation:'UPDATE_TRANSACTION'}
+ await second.patch(`/api/transactions/${accountRecord.id}`).send(update).expect(404)
+ await first.patch(`/api/transactions/${accountRecord.id}`).send(update).expect(200)
+ const changed={...accountRecord,amountPaise:3500}
+ const deletion={expected:changed,requestId:randomUUID(),confirmation:'DELETE_TRANSACTION'}
+ await second.delete(`/api/transactions/${accountRecord.id}`).send(deletion).expect(404)
+ await first.delete(`/api/transactions/${accountRecord.id}`).send(deletion).expect(200)
+ await first.delete(`/api/transactions/${accountRecord.id}`).send(deletion).expect(200)
+ await first.post('/api/auth/sign-out').send({}).expect(200)
+ expect((await first.get('/api/transactions')).body).toEqual([guestRecord])
+})
+
+test('conversation state is isolated across signed-in accounts and a later guest session',async()=>{
+ const {first,second,users,login}=await accountFixture()
+ await login(first)
+ const id=randomUUID()
+ const response=await first.post('/api/assistant/interpret').set('X-FinTrk-Conversation',id).send({text:'spent 40 on chai'}).expect(200)
+ expect(response.body.status).toBe('proposals')
+ await login(second,users[1].email)
+ const foreign=await second.post('/api/assistant/interpret').set('X-FinTrk-Conversation',id).set('X-FinTrk-Conversation-Revision',String(response.body.conversation.revision)).send({text:'Change it to 35'}).expect(403)
+ expect(JSON.stringify(foreign.body)).not.toContain('chai')
+ await second.delete(`/api/assistant/conversation/${id}`).expect(403)
+ await first.post('/api/auth/sign-out').send({}).expect(200)
+ await first.post('/api/assistant/interpret').set('X-FinTrk-Conversation',id).set('X-FinTrk-Conversation-Revision',String(response.body.conversation.revision)).send({text:'Change it to 35'}).expect(403)
+})
+
+test('time precision survives cloud CRUD, retry receipts, account migration and explicit clearing',async()=>{
+ const item=transaction({description:'Uncertain evening time',timePrecision:'evening',dateTime:'2026-12-03T12:30:00.000Z',merchant:'Shop',notes:'Guest metadata',tags:['home'],splitGroupId:randomUUID()})
+ await repository.insertBatch(guestA,[item],'batch:precision')
+ expect((await repository.list(guestA))[0]).toEqual(item)
+ const changed=(await repository.update(guestA,item.id,{description:'Edited uncertain time'}))[0]
+ expect(changed.timePrecision).toBe('evening')
+ const cleared=(await repository.update(guestA,item.id,{timePrecision:null}))[0]
+ expect(cleared.timePrecision).toBeUndefined()
+ await repository.insertBatch(guestA,[item],'batch:precision')
+ expect((await repository.list(guestA))[0].timePrecision).toBeUndefined()
+ await repository.resetGuest(guestA)
+ const {first,login}=await accountFixture()
+ await first.post('/api/transactions').send(item).expect(201)
+ await login(first)
+ await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/transactions').expect(200)).body[0]).toEqual(item)
+})
+
+
+test('SPEC 24 cloud refund caps, explicit related deletion, restoration and recovery expiry',async()=>{
+ const owner='d'.repeat(64);await repository.createGuest(owner)
+ const original=transaction({description:'Refund fixture',amountPaise:10000,merchant:'Market',tags:['home']})
+ const refund=transaction({description:'Partial refund',amountPaise:6000,refundOf:original.id})
+ // Refunds supplied before originals in a batch are ordered safely by the RPC.
+ await repository.insertBatch(owner,[refund,original],'spec24-start')
+ await expect(repository.insertBatch(owner,[transaction({refundOf:original.id,amountPaise:4001})],'spec24-over')).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(repository.update(owner,original.id,{amountPaise:5000})).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(repository.insertBatch(guestB,[transaction({refundOf:original.id})],'spec24-foreign')).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(repository.remove(owner,original.id)).rejects.toBeInstanceOf(DatabaseConflict)
+ expect(await repository.remove(owner,original.id,undefined,true)).toEqual([])
+ expect(await repository.listDeleted(owner)).toHaveLength(2)
+ await expect(repository.restore(owner,refund.id)).rejects.toBeInstanceOf(DatabaseConflict)
+ await repository.restore(owner,original.id);await repository.restore(owner,refund.id)
+ expect((await repository.list(owner)).map(item=>item.id).sort()).toEqual([original.id,refund.id].sort())
+ await repository.remove(owner,refund.id)
+ await repository.insertBatch(owner,[transaction({refundOf:original.id,amountPaise:5000})],'spec24-replacement')
+ await expect(repository.restore(owner,refund.id)).rejects.toBeInstanceOf(DatabaseConflict)
+ await pg.query("update fintrk.transactions set management=management || jsonb_build_object('deletedAt',(now()-interval '30 days')::text) where guest_id=$1 and id=$2",[owner,refund.id])
+ expect(await repository.listDeleted(owner)).toEqual([])
+ await expect(repository.restore(owner,refund.id)).rejects.toBeInstanceOf(DatabaseConflict)
+ await repository.resetGuest(owner)
+})
+
+test('SPEC 24 cloud rejects invalid metadata, refund direction and unsafe direct relationship changes',async()=>{
+ const owner='e'.repeat(64);await repository.createGuest(owner)
+ const original=transaction({amountPaise:10000}),refund=transaction({amountPaise:1000,refundOf:original.id})
+ await repository.insertBatch(owner,[original,refund],'spec24-guard')
+ await expect(sqlAs(owner,'update',{id:original.id,patch:{deletedAt:new Date().toISOString()}})).rejects.toMatchObject({code:'PT409'})
+ await expect(sqlAs(owner,'insertBatch',{records:[transaction({refundOf:original.id,type:'income'})],key:'bad-direction'})).rejects.toMatchObject({code:'23514'})
+ await expect(sqlAs(owner,'insertBatch',{records:[transaction({tags:['']})],key:'bad-tags'})).rejects.toMatchObject({code:'23514'})
+ await expect(repository.update(owner,refund.id,{refundOf:null})).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(pg.query('delete from fintrk.transactions where guest_id=$1 and id=$2',[owner,original.id])).rejects.toMatchObject({code:'PT409'})
+ expect(await repository.list(owner)).toHaveLength(2)
+ await repository.resetGuest(owner)
+})
+
+
+test('SPEC 25 migration preserves a pre-existing spending limit without changing its ID or adding settings',async()=>{
+ expect((await repository.goalState(migrationOwner)).goals).toEqual([legacyBudget])
+})
+
+test('SPEC 25 cloud periods persist, historical corrections and refunds recompute, and closed settings survive edits',async()=>{
+ let clock=new Date('2026-03-15T10:00:00Z')
+ const scoped=openCloudDatabase(config,transport,undefined,()=>clock),owner='f'.repeat(64)
+ await scoped.createGuest(owner)
+ const budget={...goal({type:'spending',startDate:'2026-01-01',endDate:'2026-01-31'}),budget:{...defaultBudgetConfig,repeat:true,rollover:true}}
+ await scoped.createGoal(owner,budget)
+ const original=transaction({amountPaise:60000,dateTime:'2026-01-10T10:00:00.000Z'}),refund=transaction({amountPaise:20000,dateTime:'2026-02-10T10:00:00.000Z',refundOf:undefined})
+ await scoped.insertBatch(owner,[original,{...refund,refundOf:original.id}],'budget-records')
+ let stored=await scoped.getGoal(owner,budget.id)
+ expect(stored.budgetPeriods).toHaveLength(3)
+ expect(calculateCurrentBudget(stored,await scoped.list(owner),clock).availablePaise).toBe(260000)
+ await scoped.update(owner,original.id,{amountPaise:80000})
+ expect(calculateCurrentBudget(stored,await scoped.list(owner),clock).availablePaise).toBe(240000)
+ clock=new Date('2026-04-15T10:00:00Z')
+ stored=await scoped.getGoal(owner,budget.id)
+ expect(stored.budgetPeriods).toHaveLength(4)
+ const historical=structuredClone(stored.budgetPeriods!.slice(0,3))
+ await scoped.updateGoal(owner,budget.id,{targetPaise:200000,category:'Transport'})
+ const edited=await scoped.getGoal(owner,budget.id)
+ expect(edited.budgetPeriods!.slice(0,3)).toEqual(historical)
+ expect(edited.budgetPeriods![3]).toMatchObject({targetPaise:200000,category:'Transport'})
+ await expect(scoped.getGoal(guestB,budget.id)).rejects.toBeInstanceOf(DatabaseNotFound)
+ await expect(scoped.deleteGoal(owner,budget.id)).rejects.toBeInstanceOf(DatabaseConflict)
+ await scoped.resetGuest(owner)
+})
+
+test('SPEC 25 cloud renewal receipts prevent duplicate future periods during concurrent retries',async()=>{
+ const scoped=openCloudDatabase(config,transport,undefined,()=>new Date('2026-03-15T10:00:00Z')),owner='1'.repeat(64)
+ await scoped.createGuest(owner)
+ const budget={...goal({type:'spending',startDate:'2026-03-01',endDate:'2026-03-31'}),budget:{...defaultBudgetConfig}}
+ await scoped.createGoal(owner,budget)
+ const requestId=randomUUID()
+ const results=await Promise.all([scoped.renewBudget(owner,budget.id,requestId),scoped.renewBudget(owner,budget.id,requestId)])
+ expect(results.every(state=>state.goals[0].budgetPeriods?.length===2)).toBe(true)
+ await scoped.updateGoal(owner,budget.id,{name:'Renamed budget'})
+ expect((await scoped.renewBudget(owner,budget.id,requestId)).goals[0].name).toBe('Renamed budget')
+ await expect(scoped.renewBudget(owner,budget.id,randomUUID())).rejects.toBeInstanceOf(DatabaseConflict)
+ await scoped.resetGuest(owner)
+})
+
+test('SPEC 25 guest migration retains budget period history and account ownership',async()=>{
+ const {first,login}=await accountFixture()
+ const budget={...goal({type:'spending',startDate:'2026-01-01',endDate:'2026-01-31'}),budget:{...defaultBudgetConfig,repeat:true,rollover:true}}
+ await first.post('/api/goals').send(budget).expect(201)
+ const before=(await first.get('/api/goals')).body.goals[0]
+ expect(before.budgetPeriods.length).toBeGreaterThan(1)
+ await login(first)
+ await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/goals')).body.goals).toEqual([before])
+})
+
+test('SPEC 26 cloud confirmations and withdrawals are atomic, scoped, signed and idempotent',async()=>{
+ const owner='2'.repeat(64),scoped=openCloudDatabase(config,transport,undefined,()=>new Date('2026-12-05T10:00Z'))
+ await scoped.createGuest(owner)
+ const plan=goal({name:'Vacation',period:'custom',startDate:'2026-12-01',endDate:'2026-12-31'})
+ const create={operation:'create' as const,before:null,after:plan,contribution:null,expectedContributions:[]}
+ const key=randomUUID();await scoped.confirmPlan(owner,create,key);await scoped.confirmPlan(owner,create,key)
+ expect((await scoped.goalState(owner)).goals).toEqual([plan])
+ const add={id:randomUUID(),goalId:plan.id,amountPaise:60000,date:'2026-12-02'}
+ await scoped.confirmPlan(owner,{operation:'allocate',before:plan,after:null,contribution:add,expectedContributions:[]},randomUUID())
+ const withdrawal={id:randomUUID(),goalId:plan.id,amountPaise:20000,date:'2026-12-05',direction:'withdrawal' as const}
+ const change={operation:'withdraw' as const,before:plan,after:null,contribution:withdrawal,expectedContributions:[add]}
+ const requestId=randomUUID();await scoped.confirmPlan(owner,change,requestId);await scoped.confirmPlan(owner,change,requestId)
+ let state=await scoped.goalState(owner)
+ expect(state.contributions).toEqual([add,withdrawal]);expect(planningProgress(plan,state.contributions,[],new Date('2026-12-05T10:00Z')).currentPaise).toBe(40000)
+ await expect(scoped.confirmPlan(guestB,change,randomUUID())).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(scoped.confirmPlan(owner,{...change,contribution:{...withdrawal,id:randomUUID(),amountPaise:40001},expectedContributions:state.contributions},randomUUID())).rejects.toBeInstanceOf(DatabaseConflict)
+ await expect(scoped.confirmPlan(owner,{operation:'update',before:plan,after:{...plan,targetPaise:90000},contribution:null,expectedContributions:[]},randomUUID())).rejects.toBeInstanceOf(DatabaseConflict)
+ expect(await scoped.list(owner)).toEqual([])
+ await scoped.confirmPlan(owner,{operation:'archive',before:plan,after:{...plan,archivedOn:'2026-12-05'},contribution:null,expectedContributions:state.contributions},randomUUID())
+ state=await scoped.goalState(owner);expect(state.goals[0].archivedOn).toBe('2026-12-05')
+ await expect(scoped.contribute(owner,{...add,id:randomUUID()})).rejects.toBeInstanceOf(DatabaseConflict)
+ await scoped.resetGuest(owner)
+})
+
+test('SPEC 26 migration retains allocation reversals and archived goals during guest-to-account transfer',async()=>{
+ const {first,login}=await accountFixture()
+ const date=new Date().toISOString().slice(0,10),plan=goal({name:'Archived allocation',period:'custom',startDate:date,endDate:date})
+ await first.post('/api/goals').send(plan).expect(201)
+ const add={id:randomUUID(),goalId:plan.id,amountPaise:50000,date},withdrawal={id:randomUUID(),goalId:plan.id,amountPaise:10000,date,direction:'withdrawal'}
+ await first.post(`/api/goals/${plan.id}/contributions`).send(add).expect(201)
+ await first.post(`/api/goals/${plan.id}/contributions`).send(withdrawal).expect(201)
+ await first.patch(`/api/goals/${plan.id}`).send({archivedOn:date}).expect(200)
+ const before=(await first.get('/api/goals')).body
+ await login(first);await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/goals')).body).toEqual(before)
+})
+
+test('SPEC 28 concurrent synchronization and confirmation generate each rule/date only once and isolate owners',async()=>{
+ let clock=new Date('2026-02-28T10:00:00Z')
+ const scoped=openCloudDatabase(config,transport,undefined,()=>clock),owner='3'.repeat(64)
+ await scoped.createGuest(owner)
+ const rule:RecurringRule={id:randomUUID(),description:'Monthly rent',type:'expense',category:'Bills & Utilities',amountPaise:1000000,paymentMethod:'UPI',frequency:'monthly',startDate:'2026-01-31',nextDate:'2026-01-31',endDate:null,status:'active',subscription:false,sourceTransactionId:null}
+ const save={operation:'rule' as const,confirmation:'SAVE_RECURRING_RULE' as const,requestId:randomUUID(),expected:null,rule}
+ await scoped.changeRecurring(owner,save);await scoped.changeRecurring(owner,save)
+ const responses=await Promise.all([scoped.syncRecurring(owner),scoped.syncRecurring(owner)])
+ expect(responses.every(state=>state.occurrences.length===2)).toBe(true)
+ const state=await scoped.recurringState(owner);expect(state.occurrences.map(item=>item.dueDate)).toEqual(['2026-01-31','2026-02-28']);expect(await scoped.list(owner)).toEqual([])
+ const change={operation:'confirm' as const,requestId:randomUUID(),confirmation:'CHANGE_RECURRING_DRAFT' as const,expected:state.occurrences[0]}
+ await Promise.all([scoped.changeRecurring(owner,change),scoped.changeRecurring(owner,change)])
+ expect(await scoped.list(owner)).toHaveLength(1)
+ await expect(scoped.changeRecurring(guestB,change)).rejects.toBeInstanceOf(DatabaseNotFound)
+ const latest=(await scoped.recurringState(owner)).rules[0]
+ await scoped.changeRecurring(owner,{operation:'rule',confirmation:'SAVE_RECURRING_RULE',requestId:randomUUID(),expected:latest,rule:{...latest,status:'paused'}})
+ clock=new Date('2026-04-30T10:00:00Z');expect((await scoped.syncRecurring(owner)).occurrences).toHaveLength(2)
+ const paused=(await scoped.recurringState(owner)).rules[0]
+ await scoped.changeRecurring(owner,{operation:'rule',confirmation:'SAVE_RECURRING_RULE',requestId:randomUUID(),expected:paused,rule:{...paused,status:'active',amountPaise:900000}})
+ const resumed=await scoped.syncRecurring(owner)
+ expect(resumed.occurrences).toHaveLength(4);expect(resumed.occurrences[2].draft.amountPaise).toBe(900000);expect(resumed.occurrences[1].draft.amountPaise).toBe(1000000)
+ await scoped.resetGuest(owner);expect((await scoped.recurringState(owner)).rules).toEqual([])
+})
+
+test('SPEC 28 recurring rule migration retains pending and confirmed occurrence identity in the signed-in owner',async()=>{
+ const {first,login}=await accountFixture(),date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())
+ const rule:RecurringRule={id:randomUUID(),description:'Daily income',type:'income',category:'Salary',amountPaise:1000,paymentMethod:'Bank Transfer',frequency:'daily',startDate:date,nextDate:date,endDate:null,status:'active',subscription:false,sourceTransactionId:null}
+ await first.post('/api/recurring/change').send({operation:'rule',requestId:randomUUID(),confirmation:'SAVE_RECURRING_RULE',expected:null,rule}).expect(200)
+ const state=(await first.post('/api/recurring/sync').send({}).expect(200)).body
+ await first.post('/api/recurring/change').send({operation:'confirm',requestId:randomUUID(),confirmation:'CHANGE_RECURRING_DRAFT',expected:state.occurrences[0]}).expect(200)
+ const before=(await first.get('/api/recurring')).body
+ await login(first);await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/recurring')).body).toEqual(before)
+ expect((await first.get('/api/transactions')).body).toHaveLength(1)
+ await first.post('/api/recurring/sync').send({}).expect(200)
+ expect((await first.get('/api/transactions')).body).toHaveLength(1)
+})
+
+
+test('SPEC 29 cloud evaluation and delivery claims are atomic, persisted and isolated; corrections resolve without duplicate alerts',async()=>{
+ const owner='4'.repeat(64),scoped=openCloudDatabase(config,transport,undefined,()=>new Date('2026-12-10T15:00:00Z'))
+ await scoped.createGuest(owner)
+ const plan=goal({type:'spending',name:'Food budget',category:'Food & Drink',startDate:'2026-12-01',endDate:'2026-12-31'}),record=transaction({amountPaise:81000,dateTime:'2026-12-10T10:00:00Z'})
+ await scoped.createGoal(owner,plan);await scoped.insertBatch(owner,[record],'notification-fixture')
+ const [a,b]=await Promise.all([scoped.evaluateNotifications(owner),scoped.evaluateNotifications(owner)])
+ expect(a.items).toHaveLength(1);expect(b.items).toHaveLength(1);expect(unreadNotificationCount(a.items)).toBe(1)
+ const key=a.items[0].key
+ await scoped.changeNotification(owner,key,'read');expect(unreadNotificationCount((await scoped.evaluateNotifications(owner)).items)).toBe(0)
+ await expect(scoped.changeNotification(guestB,key,'read')).rejects.toBeInstanceOf(DatabaseNotFound)
+ await scoped.update(owner,record.id,{amountPaise:100});expect((await scoped.evaluateNotifications(owner)).items[0]).toMatchObject({active:false,state:'read'})
+ await scoped.update(owner,record.id,{amountPaise:81000});expect((await scoped.evaluateNotifications(owner)).items[0]).toMatchObject({active:true,state:'read'})
+ const prefs={...defaultNotificationPreferences,browserDelivery:true}
+ await scoped.saveNotificationPreferences(owner,defaultNotificationPreferences,prefs)
+ await expect(scoped.saveNotificationPreferences(owner,defaultNotificationPreferences,prefs)).rejects.toBeInstanceOf(DatabaseConflict)
+ await scoped.changeNotification(owner,key,'unread')
+ // Use the real clock for the SQL freshness check (not the historical evaluation fixture).
+ await pg.query("update fintrk.notifications set data=jsonb_set(data,'{createdAt}',to_jsonb(to_char(now() at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))) where guest_id=$1",[owner])
+ const claims=await Promise.all([scoped.changeNotification(owner,key,'claim'),scoped.changeNotification(owner,key,'claim')]);expect(claims.filter(value=>value.claimed)).toHaveLength(1)
+ await scoped.resetGuest(owner);expect(await scoped.notificationState(owner)).toEqual({preferences:defaultNotificationPreferences,items:[]})
+})
+
+test('SPEC 29 migration moves notification preferences and read/dismiss history with their underlying records',async()=>{
+ const {first,login}=await accountFixture()
+ await first.get('/api/notifications').expect(200)
+ const preferences={...defaultNotificationPreferences,dailyTime:'00:00',enabled:{...defaultNotificationPreferences.enabled,daily_logging:true}}
+ const state=(await first.post('/api/notifications/preferences').send({expected:defaultNotificationPreferences,preferences}).expect(200)).body
+ const key=state.items[0].key
+ await first.post('/api/notifications/state').send({key,action:'dismiss'}).expect(200)
+ const before=(await first.get('/api/notifications')).body
+ await login(first);await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/notifications')).body).toEqual(before)
+})
+
+
+test('SPEC 30 reports retrieve only the authenticated owner and never fall back to guest records on failed authorization',async()=>{
+ const {app,first,second,login,users,flags}=await accountFixture(),period={type:'monthly',month:'2026-11'},guest=transaction({description:'Guest-only report record'})
+ await first.post('/api/transactions').send(guest).expect(201);await login(first)
+ const privateRecord=transaction({description:'Account-only report record',merchant:'Private merchant',notes:'Private notes'})
+ await first.post('/api/transactions').send(privateRecord).expect(201)
+ expect((await first.post('/api/reports/preview').send(period).expect(200)).body.records).toEqual([privateRecord])
+ await login(second,users[1].email);expect((await second.post('/api/reports/preview').send(period).expect(200)).body.records).toEqual([])
+ await request(app).post('/api/reports/preview').set('Cookie','fintrk_account=tampered').send(period).expect(401)
+ flags.offline=true;await first.post('/api/reports/preview').send(period).expect(503)
+ flags.offline=false;await first.post('/api/auth/sign-out').send({}).expect(200)
+ expect((await first.post('/api/reports/preview').send(period).expect(200)).body.records).toEqual([guest])
+})
+
+
+test('SPEC 31 actual authenticated cloud routes persist encrypted grants, isolate users with RLS and enforce owner-scoped operation leases',async()=>{
+ const googleCalls:{url:string;body:any}[]=[],json=(data:unknown)=>new Response(JSON.stringify(data)),google:typeof fetch=async(url,options={})=>{
+  const target=String(url),body=options.body instanceof URLSearchParams?Object.fromEntries(options.body):options.body?JSON.parse(String(options.body)):null;googleCalls.push({url:target,body})
+  if(target.endsWith('/token'))return json({access_token:'private-google-access',refresh_token:'private-google-refresh',expires_in:3600,scope:'openid email https://www.googleapis.com/auth/drive.file'})
+  if(target.endsWith('/userinfo'))return json({sub:'google-cloud-fixture',email:'rohangoswami1134@gmail.com',email_verified:true})
+  if(target.includes('/drive/v3/files?'))return json(options.method==='POST'?{id:'cloudWorkbook'}:{files:[]})
+  if(target.includes('/drive/v3/files/'))return json({id:'cloudWorkbook',trashed:false})
+  if(target.endsWith(':batchUpdate'))return json({spreadsheetId:'cloudWorkbook',replies:[{},{}]})
+  return json({spreadsheetId:'cloudWorkbook',sheets:[{properties:{sheetId:0,title:'Transactions'}}]})
+ }
+ const {first,second,users,login,sessions,app}=await accountFixture(google)
+ await first.post('/api/sheets/connect').send({confirmation:'CONNECT_GOOGLE_SHEETS'}).expect(401)
+ await login(first);const start=await first.post('/api/sheets/connect').send({confirmation:'CONNECT_GOOGLE_SHEETS'}).expect(200),state=new URL(start.body.url).searchParams.get('state')
+ await first.get(`/api/sheets/callback?state=${state}&code=cloud-code`).set('Sec-Fetch-Site','cross-site').expect('Location','/profile?sheets=complete')
+ const connection=await first.post('/api/sheets/finish').send({}).expect(200);expect(connection.body.spreadsheetId).toBe('cloudWorkbook');expect(JSON.stringify(connection.body)).not.toContain('private-google')
+ const owner=createHash('sha256').update(`account:${users[0].id}`).digest('hex'),row=(await pg.query<{data:string}>('select data from fintrk.google_sheets where guest_id=$1',[owner])).rows[0]
+ expect(row.data.startsWith('v1.')).toBe(true);expect(row.data).not.toContain('private-google-refresh')
+ await first.post('/api/transactions').send(transaction({dateTime:'2026-01-01T10:00:00Z'})).expect(201)
+ await first.post('/api/sheets/update').send({confirmation:'UPDATE_GOOGLE_SHEET',spreadsheetId:'cloudWorkbook'}).expect(200)
+ await first.post('/api/sheets/update').send({spreadsheetId:'cloudWorkbook'}).expect(400)
+ await login(second,users[1].email);expect((await second.get('/api/sheets/status').expect(200)).body.connected).toBe(false);await second.post('/api/sheets/update').send({confirmation:'UPDATE_GOOGLE_SHEET',spreadsheetId:'cloudWorkbook'}).expect(409)
+ const sessionFor=(user:string)=>Array.from(sessions).find(([,value])=>value.userId===user)![0]
+ await pg.transaction(async tx=>{await tx.exec('set local role authenticated');await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:'authenticated',sub:users[1].id,session_id:sessionFor(users[1].id)})]);expect((await tx.query('select data from fintrk.google_sheets where guest_id=$1',[owner])).rows).toEqual([])})
+ await pg.transaction(async tx=>{await tx.exec('set local role authenticated');await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:'authenticated',sub:users[0].id,session_id:sessionFor(users[0].id)})]);await tx.query("select public.fintrk_sheets('acquire',$1::jsonb)",[JSON.stringify({token:'lease-one'})])})
+ await first.post('/api/sheets/update').send({confirmation:'UPDATE_GOOGLE_SHEET',spreadsheetId:'cloudWorkbook'}).expect(409)
+ await pg.query("update fintrk.google_sheets set lease_until=now()-interval '1 minute' where guest_id=$1",[owner]);await first.post('/api/sheets/update').send({confirmation:'UPDATE_GOOGLE_SHEET',spreadsheetId:'cloudWorkbook'}).expect(200)
+ await request(app).post('/api/sheets/update').set('Cookie','fintrk_account=tampered').send({confirmation:'UPDATE_GOOGLE_SHEET',spreadsheetId:'cloudWorkbook'}).expect(401)
+ expect(googleCalls.filter(call=>call.url.includes('/drive/v3/files?')&&call.body)).toHaveLength(1)
+ await pg.query('delete from auth.users where id=$1',[users[0].id]);expect((await pg.query('select data from fintrk.google_sheets where guest_id=$1',[owner])).rows).toEqual([])
+})
+
+
+test('SPEC 32 account sync uses atomic receipts, commit ordering, owner authorization and destructive conflict checks',async()=>{
+ const {first,second,users,login,app}=await accountFixture()
+ await login(first);await login(second,users[1].email)
+ const item=transaction(), create={operationId:randomUUID(),kind:'create',transaction:item}
+ const apply=(agent:typeof first,op:unknown,owner=users[0].id)=>agent.post('/api/transactions/sync').set('X-FinTrk-Account',owner).send(op)
+ await request(app).post('/api/transactions/sync').send(create).expect(401)
+ await apply(second,create).expect(401)
+ await apply(first,create).expect(200)
+ await apply(first,create).expect(200)
+ const edit={operationId:randomUUID(),kind:'update',id:item.id,patch:{description:'Offline change'}}
+ await apply(first,edit).expect(200)
+ await first.patch(`/api/transactions/${item.id}`).send({description:'Later server commit'}).expect(200)
+ // Replaying a successful older operation cannot overwrite a newer commit.
+ expect((await apply(first,edit).expect(200)).body[0].description).toBe('Later server commit')
+ await apply(first,{...edit,patch:{description:'Reused operation'}}).expect(409)
+ await apply(first,{operationId:randomUUID(),kind:'delete',id:item.id,expected:item}).expect(409)
+ const latest={...item,description:'Later server commit'},remove={operationId:randomUUID(),kind:'delete',id:item.id,expected:latest}
+ await apply(first,remove).expect(200);await apply(first,remove).expect(200)
+ await apply(first,{...edit,operationId:randomUUID()}).expect(404)
+ await apply(second,{...edit,operationId:randomUUID()},users[1].id).expect(404)
+ expect((await first.get('/api/transactions')).body).toEqual([])
+})
+
+
+test('SPEC 32 offline cascade deletion rejects newly linked refunds before any destructive change',async()=>{
+ const {first,users,login}=await accountFixture();await login(first)
+ const item=transaction({amountPaise:10000}),refund=transaction({amountPaise:1000,refundOf:item.id})
+ await first.post('/api/transactions').send(item).expect(201)
+ const deletion={operationId:randomUUID(),kind:'delete',id:item.id,expected:item,resolveRefunds:true,expectedRefunds:[]}
+ await first.post('/api/transactions').send(refund).expect(201)
+ const apply=(op:unknown)=>first.post('/api/transactions/sync').set('X-FinTrk-Account',users[0].id).send(op)
+ await apply(deletion).expect(409)
+ expect((await first.get('/api/transactions')).body).toHaveLength(2)
+ await apply({...deletion,expectedRefunds:[refund]}).expect(200)
+ expect((await first.get('/api/transactions')).body).toEqual([])
+})

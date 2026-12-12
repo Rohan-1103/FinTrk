@@ -29,7 +29,8 @@ export function createAuthProvider(config: ServerConfig,transport: typeof fetch 
   function fail(error: { status?: number } | null,invalid = false) {
     if (!error) return
     if (error.status === 429) throw new AuthFailure(429,'Too many authentication requests. Please try again shortly.')
-    throw new AuthFailure(invalid && (error.status === 400 || error.status === 401 || error.status === 403 || error.status === 422) ? 401 : 503,invalid ? 'The session or email code could not be verified. Try signing in again.' : 'Authentication is unavailable. Please try again.')
+    const rejected=invalid && [400,401,403,422].includes(error.status??0)
+    throw new AuthFailure(rejected ? 401 : 503,rejected ? 'Your session is invalid or expired. Please sign in again.' : 'Authentication is unavailable. Please try again.')
   }
   const tokens = (session: Session | null) => {
     if (!session) throw new AuthFailure(401,'No verified session was returned.')
@@ -37,7 +38,7 @@ export function createAuthProvider(config: ServerConfig,transport: typeof fetch 
   }
   return {
     async sendCode(email,create) { const { error } = await client().auth.signInWithOtp({ email,options: { shouldCreateUser: create } }); fail(error) },
-    async verifyCode(email,token) { const { data,error } = await client().auth.verifyOtp({ email,token,type: 'email' }); fail(error,true); return tokens(data.session) },
+    async verifyCode(email,token) { const { data,error } = await client().auth.verifyOtp({ email,token,type: 'email' }); if(error && [400,401,403,422].includes(error.status??0))throw new AuthFailure(401,'Invalid or expired email code. Check the code or request a new one.');fail(error); return tokens(data.session) },
     async getUser(token) {
       const { data,error } = await client().auth.getUser(token); fail(error,true)
       const user: User | null = data.user
@@ -110,6 +111,8 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
         res.locals.accountOwner = accountOwner(authenticated.user.id)
         res.locals.repository = database.forAccount(authenticated.user.id,authenticated.tokens.access_token)
       }
+      const expected=req.get('X-FinTrk-Account')
+      if(expected && expected!==authenticated?.user.id)throw new AuthFailure(401,'The account changed. Sign in to the original account before retrying.')
       next()
     } catch (error) { next(error) }
   }

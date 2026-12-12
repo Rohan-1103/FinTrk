@@ -1,18 +1,23 @@
+import {PwaSettings} from './PwaControls'
+import GoogleSheetsSettings from './GoogleSheetsSettings'
+import {Link} from 'react-router-dom'
+import AlertSettings from './AlertSettings'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { getAssistantAvailability } from './api'
 import Modal from './Modal'
 import AccountPanel from './AccountPanel'
 import { useAuthentication } from './authentication'
-import { defaultPreferences, loadPreferences, resetGuestData, refreshPreferences, profileIsLoading, savePreferences, subscribeToPreferences, voiceLanguages, type Preferences } from './preferences'
+import { defaultPreferences, loadAppearance, loadPreferences, resetGuestData, refreshPreferences, profileIsLoading, savePreferences, subscribeToPreferences, voiceLanguages, type Preferences } from './preferences'
 
 const card = 'min-w-0 rounded-card border border-line bg-surface p-5 sm:p-6'
 const input = 'mt-2 min-h-11 w-full rounded-control border border-line bg-surface px-3 text-sm'
 function readPreferences() {
   try { return { value: loadPreferences(), error: '' } }
-  catch { return { value: { ...defaultPreferences }, error: profileIsLoading() ? 'Loading profile…' : 'Unable to read preferences. Retry loading the profile or reset guest data to try again.' } }
+  catch { let appearance=defaultPreferences.appearance;try{appearance=loadAppearance()}catch{/* The appearance provider also handles unavailable browser storage. */}return { value: { ...defaultPreferences,appearance }, error: profileIsLoading() ? 'Loading profile…' : 'Unable to read preferences. Retry loading the profile or reset guest data to try again.' } }
 }
 
 export default function ProfilePage() {
+  const [alertVersion,setAlertVersion]=useState(0)
   const authentication = useAuthentication()
   const [stored, setStored] = useState(readPreferences)
   const [draft, setDraft] = useState<Preferences>(stored.value)
@@ -23,13 +28,13 @@ export default function ProfilePage() {
   const [microphone, setMicrophone] = useState('Checking permission information…')
   const [ai, setAi] = useState('Checking backend configuration…')
   const pending = useRef(false)
-  const dirty = useRef(false)
+  const editedFields=useRef(new Set<keyof Preferences>())
   const [busy,setBusy] = useState(false)
   const closeReset = useCallback(() => { if (pending.current) return; setConfirmReset(false); setAcknowledged(false); setError('') }, [])
 
   useEffect(() => subscribeToPreferences(() => {
     const next = readPreferences()
-    setStored(next); if (!dirty.current) setDraft(next.value)
+    setStored(next); setDraft(previous=>({...next.value,...Object.fromEntries([...editedFields.current].map(field=>[field,previous[field]]))}))
   }), [])
 
   useEffect(() => {
@@ -54,14 +59,14 @@ export default function ProfilePage() {
 
   async function save(event: FormEvent) {
     event.preventDefault(); if (pending.current) return; setMessage(''); setError(''); pending.current = true; setBusy(true)
-    try { const saved = await savePreferences(draft); dirty.current = false; setDraft(saved); setMessage('Preferences saved.') }
+    try { const saved = await savePreferences(draft); editedFields.current.clear(); setDraft(saved); setMessage('Preferences saved.') }
     catch { setError('Unable to save preferences. Please try again. Your changes are still in the form.') }
     finally { pending.current = false; setBusy(false) }
   }
   async function reset() {
     if (!acknowledged || pending.current) return
     pending.current = true; setBusy(true)
-    try { await resetGuestData(true); dirty.current = false; pending.current = false; closeReset(); setMessage('FinTrk guest data has been reset.'); setStored(readPreferences()); setDraft({ ...defaultPreferences }) }
+    try { await resetGuestData(true); setAlertVersion(value=>value+1); editedFields.current.clear(); pending.current = false; closeReset(); setMessage('FinTrk guest data has been reset.'); setStored(readPreferences()); setDraft({ ...defaultPreferences }) }
     catch { setError('Reset could not finish. Some FinTrk data may remain. Please try again.'); setMessage('') }
     finally { pending.current = false; setBusy(false) }
   }
@@ -71,20 +76,24 @@ export default function ProfilePage() {
     <h1 className="text-3xl font-semibold tracking-tight">Profile</h1>
     <p className="mt-3 text-sm leading-6 text-muted">Your preferences and account information. Guest access remains available without registration.</p>
     <AccountPanel />
+    <PwaSettings/>
     {message && <p role="status" className="mt-5 text-sm text-success">{message}</p>}
     {stored.error && <div className="mt-5"><p role={profileIsLoading() ? 'status' : 'alert'} className="text-sm text-error">{stored.error}</p><button type="button" onClick={() => void refreshPreferences().catch(() => undefined)} className="min-h-11 text-sm font-semibold text-primary">Retry loading profile</button></div>}
     {error && !confirmReset && <p role="alert" className="mt-5 text-sm text-error">{error}</p>}
     <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
       <section className={card} aria-labelledby="preferences-title"><h2 id="preferences-title" className="text-lg font-semibold">Preferences</h2>
         <form onSubmit={save} className="mt-5 space-y-5">
-          <label className="block text-sm font-medium">Display name<input disabled={busy || Boolean(stored.error)} autoComplete="nickname" maxLength={80} value={draft.displayName} onChange={event => { dirty.current = true; setDraft({ ...draft, displayName: event.target.value }) }} className={input} /></label>
-          <label className="block text-sm font-medium">Preferred voice language<select disabled={busy || Boolean(stored.error)} value={draft.voiceLanguage} onChange={event => { dirty.current = true; setDraft({ ...draft, voiceLanguage: event.target.value as Preferences['voiceLanguage'] }) }} className={input}>{voiceLanguages.map(language => <option key={language}>{language}</option>)}</select></label>
+          <label className="block text-sm font-medium">Display name<input disabled={busy || Boolean(stored.error)} autoComplete="nickname" maxLength={80} value={draft.displayName} onChange={event => { editedFields.current.add('displayName'); setDraft({ ...draft, displayName: event.target.value }) }} className={input} /></label>
+          <label className="block text-sm font-medium">Preferred voice language<select disabled={busy || Boolean(stored.error)} value={draft.voiceLanguage} onChange={event => { editedFields.current.add('voiceLanguage'); setDraft({ ...draft, voiceLanguage: event.target.value as Preferences['voiceLanguage'] }) }} className={input}>{voiceLanguages.map(language => <option key={language}>{language}</option>)}</select></label>
           <p className="text-xs leading-5 text-muted">Your name and voice preference are saved to the active profile. Earlier local values, if present, are transferred only when you save. Current transcription automatically detects language, including mixed-language commands.</p>
-          <label className="block text-sm font-medium">Appearance<select disabled={busy} value={draft.appearance} onChange={event => { dirty.current = true; setDraft({ ...draft, appearance: event.target.value as Preferences['appearance'] }) }} className={input}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+          <label className="block text-sm font-medium">Appearance<select disabled={busy} value={draft.appearance} onChange={event => { editedFields.current.add('appearance'); setDraft({ ...draft, appearance: event.target.value as Preferences['appearance'] }) }} className={input}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
           <p className="text-xs text-muted">System follows your device's light or dark appearance.</p>
           <button disabled={Boolean(stored.error) || busy} type="submit" className="min-h-11 rounded-control bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50">Save preferences</button>
         </form>
       </section>
+      <section className={card} aria-labelledby="reports-title"><h2 id="reports-title" className="text-lg font-semibold">Reports and Export</h2><p className="mt-3 text-sm leading-6 text-muted">Preview monthly, yearly or custom financial summaries, download confirmed CSV exports, or print a report.</p><Link to="/reports" className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line px-4 text-sm font-semibold text-primary">Open Reports and Export</Link></section>
+      <GoogleSheetsSettings/>
+      <AlertSettings key={alertVersion}/>
       <section className={card} aria-labelledby="information-title"><h2 id="information-title" className="text-lg font-semibold">App information</h2><dl className="mt-5 space-y-5 text-sm leading-6">
         <div><dt className="font-semibold">Currency</dt><dd className="text-muted">Indian Rupee (INR · ₹). Amounts are stored in integer paise. Reporting dates use Asia/Kolkata.</dd></div>
         <div><dt className="font-semibold">Microphone permission</dt><dd className="text-muted">{microphone}</dd><dd className="mt-1 text-xs text-muted">Opening Profile does not request microphone access. Use the microphone button to record.</dd></div>

@@ -33,6 +33,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

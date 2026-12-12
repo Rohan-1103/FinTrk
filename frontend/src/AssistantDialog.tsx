@@ -1,17 +1,33 @@
+import {localFinancialCommand} from './localCommands'
+import {loadTransactions} from './transactionStorage'
+import RecurringAssistant from './RecurringAssistant'
+import PlanningReview from './PlanningReview'
+import TransactionCorrectionReview from './TransactionCorrectionReview'
+import FinancialResponse from './FinancialResponse'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Mic } from 'lucide-react'
 import Modal from './Modal'
 import AudioWaveform from './AudioWaveform'
 import { useAudioRecording } from './useAudioRecording'
-import { interpretCommand, transcribeAudio } from './api'
-import type { ClarificationContext, InterpretationResponse, TransactionProposal } from '@fintrk/transactions'
+import { AssistantRequestError, clearAssistantConversation, interpretCommand, transcribeAudio } from './api'
+import type { ConversationStamp, ClarificationContext, InterpretationResponse, TransactionProposal } from '@fintrk/transactions'
 import TransactionReview from './TransactionReview'
 
-export default function AssistantDialog({ onClose }: { onClose: () => void }) {
-  const recording = useAudioRecording()
+export default function AssistantDialog({ onClose, onSaved, onMinimizeChange, minimized:externalMinimized, autoStartRecording=true }: {autoStartRecording?:boolean; onClose: () => void; onSaved?:(count:number)=>void; onMinimizeChange?:(value:boolean)=>void; minimized?:boolean }) {
+  const recording = useAudioRecording(autoStartRecording)
+  const [localMinimized,setMinimized]=useState(false)
+  const minimized=externalMinimized??localMinimized
+  const [conversationStamp,setConversationStamp]=useState<ConversationStamp|null>(null)
+  const conversationRef=useRef<{id:string;revision?:number;selectedId?:string}|null>(null)
+  const pendingDrafts=useRef<TransactionProposal[]|undefined>(undefined)
+  const draftsChanged=useCallback((proposals:TransactionProposal[])=>{pendingDrafts.current=proposals},[])
+  const [contextNotice,setContextNotice]=useState('')
+  const [mutationBusy, setMutationBusy] = useState(false)
+  const safeClose = useCallback(() => { if (!mutationBusy) onClose() }, [mutationBusy, onClose])
   const descriptionId = useId()
   const [command, setCommand] = useState('')
   const [commandSource, setCommandSource] = useState<TransactionProposal['source']>('manual')
+  const [localAnswer,setLocalAnswer]=useState('')
   const [answer, setAnswer] = useState('')
   const [savedCount, setSavedCount] = useState(0)
   const clarificationContext = useRef<(ClarificationContext & { source: TransactionProposal['source'] }) | null>(null)
@@ -42,8 +58,32 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => cancelInterpretation, [cancelInterpretation])
   useEffect(() => { if (interpretation.result) resultSection.current?.focus() }, [interpretation.result])
 
+  const clearContext=useCallback((notice='New conversation started. Previous context and unconfirmed proposals were cleared.')=>{
+    const id=conversationRef.current?.id
+    conversationRef.current=null
+    pendingDrafts.current=undefined
+    if(id)void clearAssistantConversation(id)
+    cancelInterpretation();transcriptionRequest.current?.abort();recording.cancel()
+    clarificationContext.current=null;clarificationRecording.current=false
+    setConversationStamp(null);setCommand('');setAnswer('');setSavedCount(0);setCommandSource('manual')
+    setInterpretation({loading:false,result:null,error:''});setContextNotice(notice)
+  },[cancelInterpretation,recording.cancel])
+  useEffect(()=>()=>{const id=conversationRef.current?.id;if(id)void clearAssistantConversation(id)},[])
+  useEffect(()=>{
+    if(!conversationStamp && !command && !answer && !recording.audioBlob)return
+    const remaining=conversationStamp?conversationStamp.expiresAt-Date.now():300_000
+    const timer=setTimeout(()=>clearContext('Conversation expired after inactivity. Start a new command.'),Math.max(0,remaining))
+    return ()=>clearTimeout(timer)
+  },[conversationStamp,clearContext,command,answer,recording.audioBlob])
+  function minimize(){
+    if(mutationBusy || interpretation.loading || transcription.status==='transcribing')return
+    recording.cancel();playback.current?.pause();setMinimized(true);onMinimizeChange?.(true)
+  }
+  function expand(){setMinimized(false);onMinimizeChange?.(false)}
   const runInterpretation = useCallback(async (text: string, source: TransactionProposal['source'], context: (ClarificationContext & { source: TransactionProposal['source'] }) | null = null) => {
     cancelInterpretation()
+    conversationRef.current ??= {id:crypto.randomUUID()}
+    setContextNotice('')
     const controller = new AbortController()
     const timer = setTimeout(() => {
       controller.abort()
@@ -55,13 +95,18 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
     setSavedCount(0)
     try {
       const effectiveSource = source === 'voice' || context?.source === 'voice' ? 'voice' : 'manual'
-      const result = await interpretCommand(text, effectiveSource, controller.signal, context ? { command: context.command, question: context.question } : undefined)
+      setLocalAnswer('')
+      if(navigator.onLine===false){setLocalAnswer(localFinancialCommand(text,loadTransactions()));setInterpretation({loading:false,result:null,error:''});return}
+      const result = await interpretCommand(text, effectiveSource, controller.signal, context ? { command: context.command, question: context.question } : undefined, conversationRef.current, pendingDrafts.current)
       if (!controller.signal.aborted) {
+        pendingDrafts.current=undefined
+        if(result.conversation){conversationRef.current={id:result.conversation.id,revision:result.conversation.revision};setConversationStamp(result.conversation)}
         clarificationContext.current = result.status === 'clarification' ? { command: result.contextText ?? (context ? `${context.command}\n${text}` : text), question: result.question, source: effectiveSource } : null
         if (result.status === 'clarification') setAnswer('')
         setInterpretation({ loading: false, result, error: '' })
       }
     } catch (error) {
+      if(error instanceof AssistantRequestError && error.conversation){conversationRef.current={id:error.conversation.id,revision:error.conversation.revision};setConversationStamp(error.conversation)}
       if (!controller.signal.aborted) setInterpretation(previous => ({ loading: false, result: context ? previous.result : null, error: error instanceof Error ? error.message : 'Unable to interpret this command.' }))
     } finally {
       clearTimeout(timer)
@@ -113,9 +158,19 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
   }, [recording.audioBlob, runInterpretation])
 
   return (
-    <Modal title="FinTrk assistant" onClose={onClose} closeLabel="Close assistant" descriptionId={descriptionId}>
+    <>
+    {minimized && <button type="button" onClick={expand} className="fixed bottom-24 right-5 z-30 min-h-12 rounded-control bg-primary px-5 text-sm font-semibold text-white shadow-lg">Resume assistant</button>}
+    <Modal minimized={minimized} title="FinTrk assistant" onClose={safeClose} closeLabel="Close assistant" descriptionId={descriptionId}>
+        {!autoStartRecording&&<p className="mb-4 text-sm text-muted">Wake phrase detected. Press Start recording or type a command. No command recording has started.</p>}
+        <div className="mb-4 flex flex-wrap gap-2">
+          <button type="button" disabled={mutationBusy} onClick={()=>clearContext()} className="min-h-11 rounded-control border border-line px-3 text-xs font-medium disabled:opacity-50">New Conversation</button>
+          <button type="button" disabled={mutationBusy || interpretation.loading || transcription.status==='transcribing'} onClick={minimize} className="min-h-11 rounded-control border border-line px-3 text-xs font-medium disabled:opacity-50">Minimize assistant</button>
+        </div>
+        {localAnswer&&<p role="status" className="mb-4 text-sm">{localAnswer}</p>}
+        {navigator.onLine===false&&<p className="mb-4 text-sm">Offline: use manual transaction entry, or type balance, total income, total expenses. Cloud speech recognition and hosted AI require a connection.</p>}
+        {contextNotice && <p className="mb-4 text-xs text-muted">{contextNotice}</p>}
         <span className="mb-5 flex size-12 items-center justify-center rounded-full bg-secondary text-primary"><Mic size={24} aria-hidden="true" /></span>
-        <p id={descriptionId} className="text-sm leading-6 text-muted">Record up to 30 seconds. After stopping, audio is sent to Groq for transcription and the text is interpreted. With a configured provider, text is sent to Groq. Review and edit the proposals. Transactions are saved only after you explicitly confirm. Background wake-word detection is not available.</p>
+        <p id={descriptionId} className="text-sm leading-6 text-muted">Record up to 30 seconds. After stopping, audio is sent to Groq for transcription and the text is interpreted. With a configured provider, text is sent to Groq. Ask about your finances or review and edit transaction proposals. Financial answers use your saved records. Transactions are saved only after you explicitly confirm. Background wake-word detection is not available.</p>
         <p className="mt-2 text-xs leading-5 text-muted">Automatic language detection: English, Hindi, Hinglish, Marathi, Gujarati and Bengali.</p>
         <p className="mt-4 text-xs font-medium text-muted">Microphone permission: {recording.permission}</p>
         <p role="status" className="mt-2 text-sm font-semibold text-primary">{transcription.status === 'transcribing' ? 'Transcribing…' : transcription.status === 'done' ? 'Transcription ready · You can edit the text below' : recording.status === 'requesting' ? 'Waiting for browser microphone permission…' : recording.status === 'listening' ? 'Listening · Recording' : recording.status === 'stopping' ? 'Finishing recording…' : recording.status === 'recorded' ? 'Recording ready for playback' : recording.status === 'idle' ? 'Microphone idle · Text input ready' : 'Recording unavailable'}</p>
@@ -126,7 +181,7 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
         {recording.audioUrl && <audio ref={playback} controls src={recording.audioUrl} aria-label="Recorded audio playback" className="mt-4 w-full" />}
         <div className="my-5 flex flex-wrap gap-3">
           {recording.status === 'listening' && <button type="button" onClick={recording.stop} className="min-h-11 rounded-control bg-primary px-4 text-sm font-semibold text-white">Stop recording</button>}
-          {!busy && <button type="button" onClick={() => {
+          {!busy && <button type="button" disabled={mutationBusy || navigator.onLine===false} onClick={() => {
             transcriptionRequest.current?.abort()
             clarificationContext.current = null
             clarificationRecording.current = false
@@ -136,12 +191,12 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
             setCommandSource('manual')
             setTranscription({ status: 'idle', error: '' })
             void recording.recordAgain()
-          }} className="min-h-11 rounded-control bg-primary px-4 text-sm font-semibold text-white">Record again</button>}
-          <button type="button" onClick={onClose} className="min-h-11 rounded-control border border-line px-4 text-sm font-medium">{savedCount ? 'Done' : 'Cancel'}</button>
+          }} className="min-h-11 rounded-control bg-primary px-4 text-sm font-semibold text-white">{!autoStartRecording&&recording.status==='idle'?'Start recording':'Record again'}</button>}
+          <button type="button" onClick={safeClose} className="min-h-11 rounded-control border border-line px-4 text-sm font-medium">{savedCount ? 'Done' : 'Cancel'}</button>
         </div>
         <div className="border-t border-line pt-4">
           <label htmlFor="text-command" className="text-sm font-medium">{commandSource === 'voice' ? 'Transcription' : 'Text command'}</label>
-          <textarea ref={commandInput} id="text-command" rows={3} maxLength={2000} value={command} onChange={event => {
+          <textarea ref={commandInput} id="text-command" disabled={mutationBusy} rows={3} maxLength={2000} value={command} onChange={event => {
             if (busy) recording.cancel()
             transcriptionRequest.current?.abort()
             clarificationContext.current = null
@@ -153,15 +208,15 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
             if (transcription.status !== 'done') setCommandSource('manual')
           }} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} placeholder="Type a command instead" className="mt-2 min-h-11 w-full rounded-control border border-line bg-surface px-3 py-2 text-sm" />
           <p className="mt-2 text-xs leading-5 text-muted">Review the proposals and confirm explicitly to save. Cancelling discards unsaved drafts.</p>
-          <button type="button" disabled={!command.trim() || savedCount > 0 || interpretation.loading || transcription.status === 'transcribing'} onClick={() => {
+          <button type="button" disabled={mutationBusy || !command.trim() || savedCount > 0 || interpretation.loading || transcription.status === 'transcribing'} onClick={() => {
             clarificationContext.current = null
             void runInterpretation(command, commandSource)
           }} className="mt-4 min-h-11 rounded-control bg-primary px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{interpretation.loading ? 'Interpreting…' : 'Interpret command'}</button>
           {interpretation.error && <p role="alert" className="mt-3 text-sm text-error">{interpretation.error}</p>}
-          {interpretation.result && <section ref={resultSection} tabIndex={-1} aria-label={interpretation.result.status === 'proposals' ? 'Transaction proposals' : 'Clarification needed'} className="mt-5 rounded-card border border-line bg-surface p-4">
-            <h3 className="text-sm font-semibold">{interpretation.result.status === 'proposals' ? 'Review transaction proposals' : 'Clarification needed'}</h3>
-            <p className="mt-2 text-xs leading-5 text-muted">{savedCount ? 'Confirmed transactions have been saved.' : interpretation.result.notice}</p>
-            {interpretation.result.status === 'clarification' ? <>
+          {interpretation.result && <section ref={resultSection} tabIndex={-1} aria-label={interpretation.result.status === 'recurring' ? 'Recurring plans' : interpretation.result.status === 'planning' ? 'Financial planning' : interpretation.result.status === 'correction' ? 'Transaction correction' : interpretation.result.status === 'financial' ? 'Financial answer' : interpretation.result.status === 'proposals' ? 'Transaction proposals' : 'Clarification needed'} className="mt-5 rounded-card border border-line bg-surface p-4">
+            <h3 className="text-sm font-semibold">{interpretation.result.status === 'recurring' ? 'Recurring plans' : interpretation.result.status === 'planning' ? 'Financial planning' : interpretation.result.status === 'correction' ? 'Transaction correction' : interpretation.result.status === 'financial' ? 'Financial answer' : interpretation.result.status === 'proposals' ? 'Review transaction proposals' : 'Clarification needed'}</h3>
+            <p className="mt-2 text-xs leading-5 text-muted">{savedCount ? interpretation.result.status === 'correction' ? 'Confirmed changes have been saved.' : 'Confirmed transactions have been saved.' : interpretation.result.notice}</p>
+            {interpretation.result.status === 'recurring' ? <RecurringAssistant key={interpretation.result.conversation?.revision} response={interpretation.result.recurring} conversation={interpretation.result.conversation} onBusy={setMutationBusy} onSaved={()=>{setInterpretation({loading:false,result:null,error:''});setContextNotice('Recurring rule confirmed. Occurrences remain pending until separately confirmed.')}}/> : interpretation.result.status === 'planning' && interpretation.result.conversation ? <PlanningReview key={`${interpretation.result.conversation.id}:${interpretation.result.conversation.revision}`} plan={interpretation.result.plan} conversation={interpretation.result.conversation} onResult={result=>{if(result.conversation){conversationRef.current={id:result.conversation.id,revision:result.conversation.revision};setConversationStamp(result.conversation)}setInterpretation({loading:false,result,error:''})}} onDone={()=>{setInterpretation({loading:false,result:null,error:''});setContextNotice('Financial plan confirmed. Theoretical allocations updated; no money transferred.')}} onCancel={()=>clearContext('Planning proposal cancelled.')} onBusy={setMutationBusy}/> : interpretation.result.status === 'correction' ? <TransactionCorrectionReview proposal={interpretation.result.proposal} conversation={interpretation.result.conversation ? {id:interpretation.result.conversation.id,revision:interpretation.result.conversation.revision}:undefined} onSelect={id=>{if(conversationRef.current)conversationRef.current.selectedId=id}} onDone={() => {if(conversationRef.current)delete conversationRef.current.selectedId;setConversationStamp(previous=>previous?{...previous,expiresAt:Date.now()+previous.ttlSeconds*1000}:null);setSavedCount(1)}} onCancel={()=>clearContext('Pending proposal cancelled. Start a new command.')} onBusy={setMutationBusy} /> : interpretation.result.status === 'financial' ? <FinancialResponse answer={interpretation.result.answer} /> : interpretation.result.status === 'clarification' ? <>
               <p className="mt-3 text-sm font-medium">{interpretation.result.question}</p>
               <label className="mt-3 block text-xs font-medium">Additional details<textarea rows={2} maxLength={2000} value={answer} onChange={event => setAnswer(event.target.value)} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} className="mt-1 w-full rounded-control border border-line px-3 py-2 text-sm" /></label>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -175,9 +230,10 @@ export default function AssistantDialog({ onClose }: { onClose: () => void }) {
                 }} className="min-h-11 rounded-control border border-line px-3 text-xs font-medium">Answer by voice</button>}
               </div>
               <p className="mt-2 text-xs leading-5 text-muted">Your reply is combined with the original command. You can also revise the full command above.</p>
-            </> : <TransactionReview proposals={interpretation.result.proposals} onSaved={setSavedCount} />}
+            </> : interpretation.result.status==='proposals' ? <TransactionReview proposals={interpretation.result.proposals} conversation={interpretation.result.conversation ? {id:interpretation.result.conversation.id,revision:interpretation.result.conversation.revision}:undefined} onBusy={setMutationBusy} onDraftChange={draftsChanged} onSaved={count=>{pendingDrafts.current=undefined;setConversationStamp(previous=>previous?{...previous,expiresAt:Date.now()+previous.ttlSeconds*1000}:null);setSavedCount(count);onSaved?.(count);onClose()}} /> : null}
           </section>}
         </div>
     </Modal>
+    </>
   )
 }

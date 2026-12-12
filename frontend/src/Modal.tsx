@@ -8,12 +8,13 @@ function focusableControls(panel: HTMLElement | null) {
   )
 }
 
-export default function Modal({ title, onClose, children, closeLabel, descriptionId }: { title: string; onClose: () => void; children: ReactNode; closeLabel?: string; descriptionId?: string }) {
+export default function Modal({ title, onClose, children, closeLabel, descriptionId, minimized = false }: { title: string; onClose: () => void; children: ReactNode; closeLabel?: string; descriptionId?: string; minimized?:boolean }) {
   const titleId = useId()
   const overlay = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
 
   useEffect(() => {
+    if(minimized)return
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const siblings = Array.from(document.body.children).filter((element): element is HTMLElement => element instanceof HTMLElement && element !== overlay.current)
     const previousInert = siblings.map(element => element.inert)
@@ -27,7 +28,7 @@ export default function Modal({ title, onClose, children, closeLabel, descriptio
       document.body.style.overflow = previousOverflow
       if (trigger?.isConnected) trigger.focus()
     }
-  }, [onClose])
+  }, [onClose,minimized])
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape') {
@@ -49,7 +50,7 @@ export default function Modal({ title, onClose, children, closeLabel, descriptio
   }
 
   return createPortal(
-    <div ref={overlay} className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 p-4">
+    <div ref={overlay} hidden={minimized} style={minimized?{display:'none'}:undefined} aria-hidden={minimized || undefined} className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 p-4">
       <section ref={panel} onKeyDown={handleKeyDown} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} className="relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-card border border-line bg-background p-5 sm:p-7">
         <button type="button" aria-label={closeLabel ?? `Close ${title.toLowerCase()}`} onClick={onClose} className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-control text-muted hover:bg-secondary"><X size={20} aria-hidden="true" /></button>
         <h2 id={titleId} className="mb-6 pr-9 text-xl font-semibold">{title}</h2>

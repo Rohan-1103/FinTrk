@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 WORKDIR /app
 COPY shared/package*.json ./shared/
 RUN npm ci --prefix shared
-COPY shared/index.ts ./shared/
+COPY shared/ ./shared/
 COPY frontend/package*.json ./frontend/
 RUN npm ci --prefix frontend
 COPY frontend/ ./frontend/

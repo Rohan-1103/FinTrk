@@ -53,6 +53,7 @@ test('provider rejects invalid sessions, rate limits, unconfirmed email and netw
   const invalid = createAuthProvider(readConfig(environment),async () => new Response(JSON.stringify({ message: environment.SUPABASE_SERVICE_ROLE_KEY }),{ status: 401 }))
   await expect(invalid.getUser('bad-token')).rejects.toMatchObject({ status: 401 })
   await expect(invalid.verifyCode(user.email,'000000')).rejects.toBeInstanceOf(AuthFailure)
+  await expect(invalid.verifyCode(user.email,'000000')).rejects.toMatchObject({status:401,message:'Invalid or expired email code. Check the code or request a new one.'})
   const limited = createAuthProvider(readConfig(environment),async () => new Response('{}',{ status: 429 }))
   await expect(limited.sendCode(user.email,true)).rejects.toMatchObject({ status: 429 })
   const unconfirmed = createAuthProvider(readConfig(environment),async () => new Response(JSON.stringify({ ...user,email_confirmed_at: null })))

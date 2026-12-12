@@ -1,0 +1,27 @@
+import {test,expect,openTextAssistant,transactions} from './helpers.mjs'
+test('advanced logging keeps split/share totals, uncertainty and confirmation truthful',async({page})=>{
+ await page.goto('/')
+ const dialog=await openTextAssistant(page,'Paid 500 for groceries, 300 by UPI and 200 cash.')
+ await expect(dialog.getByRole('group',{name:'Transaction 1',exact:true})).toBeVisible()
+ await expect(dialog.getByRole('group',{name:'Transaction 2',exact:true})).toBeVisible()
+ await expect(dialog.getByRole('group',{name:'Transaction 3',exact:true})).toHaveCount(0)
+ expect(await transactions(page)).toEqual([])
+ await dialog.getByRole('button',{name:'Confirm and save all',exact:true}).click()
+ await expect(page.getByText('Saved 2 transactions successfully.',{exact:false})).toBeVisible()
+ expect((await transactions(page)).map(item=>item.amountPaise)).toEqual([30000,20000])
+
+ await expect(dialog).toBeHidden()
+ const share=await openTextAssistant(page,'Dinner was 1200, split between four people, my share was 300.')
+ await expect(share.getByLabel('Amount (₹)',{exact:true})).toHaveValue('300.00')
+ await share.getByRole('button',{name:'New Conversation'}).click()
+ await share.getByLabel('Text command',{exact:true}).fill('Spent 300 on dinner yesterday evening.')
+ await share.getByRole('button',{name:'Interpret command',exact:true}).click()
+ await expect(share.getByText(/evening; exact time not specified/)).toBeVisible()
+ await share.getByRole('button',{name:'Confirm and save all',exact:true}).click()
+ await expect(page.getByText('Saved 1 transaction successfully.',{exact:false})).toBeVisible()
+
+ await expect(share).toBeHidden()
+ await page.getByRole('link',{name:'Transactions',exact:true}).click()
+ await expect(page.getByText(/evening; exact time not specified/)).toBeVisible()
+ expect((await transactions(page)).at(-1).timePrecision).toBe('evening')
+})

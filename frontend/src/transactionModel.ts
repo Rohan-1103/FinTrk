@@ -28,3 +28,8 @@ export function formatINR(amountPaise: number) {
 export function amountForInput(amountPaise: number) {
   return `${Math.floor(amountPaise / 100)}.${String(amountPaise % 100).padStart(2, '0')}`
 }
+
+export function formatTransactionDate(record:import('@fintrk/transactions').Transaction|import('@fintrk/transactions').TransactionProposal,locale='en-IN'){
+ const date=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Kolkata',dateStyle:'medium',...(!record.timePrecision?{timeStyle:'short' as const}:{})}).format(new Date(record.dateTime))
+ return record.timePrecision?`${date} · ${record.timePrecision==='day'?'time not specified':record.timePrecision+'; exact time not specified'}`:date
+}

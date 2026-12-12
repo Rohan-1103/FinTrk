@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApplicationRoutes } from './App'
-import { loadPreferences, savePreferences, defaultPreferences } from './preferences'
+import { loadPreferences, savePreferences, defaultPreferences, invalidatePreferences } from './preferences'
 import { withTransactionApi, guestDataApi } from './test/transactionApi'
 import { saveGoal, addContribution, loadGoals } from './goalStorage'
 import { saveTransaction, loadTransactions } from './transactionStorage'
@@ -29,6 +29,25 @@ test('edits and persists name, language and appearance across mounts', async () 
   expect(screen.getByLabelText('Display name')).toHaveValue('Rohan Sharma')
   expect(screen.getByLabelText('Preferred voice language')).toHaveValue('Marathi')
   expect(screen.getByLabelText('Appearance')).toHaveValue('dark')
+})
+
+test('loading a profile retains saved appearance and merges only fields the user actually edited',async()=>{
+ const user=userEvent.setup()
+ await savePreferences({displayName:'Saved name',voiceLanguage:'Hindi',appearance:'light'})
+ invalidatePreferences()
+ let finish!:(response:Response)=>void
+ const pending=new Promise<Response>(resolve=>{finish=resolve})
+ const original=vi.mocked(fetch).getMockImplementation()!
+ vi.mocked(fetch).mockImplementation((url,options)=>String(url)==='/api/profile'&&(!options?.method||options.method==='GET')?pending:original(url,options))
+ profile()
+ expect(screen.getByLabelText('Appearance')).toHaveValue('light')
+ await user.selectOptions(screen.getByLabelText('Appearance'),'dark')
+ await act(async()=>{finish(new Response(JSON.stringify({displayName:'Saved name',voiceLanguage:'Hindi'})));await pending})
+ await waitFor(()=>expect(screen.getByLabelText('Display name')).toHaveValue('Saved name'))
+ expect(screen.getByLabelText('Preferred voice language')).toHaveValue('Hindi')
+ expect(screen.getByLabelText('Appearance')).toHaveValue('dark')
+ await user.click(screen.getByRole('button',{name:'Save preferences'}))
+ expect(loadPreferences()).toEqual({displayName:'Saved name',voiceLanguage:'Hindi',appearance:'dark'})
 })
 
 test('reset requires acknowledgement and explicit confirmation; cancel preserves everything', async () => {
@@ -118,7 +137,7 @@ test('save failure preserves draft and stored preferences; reset failure remains
   expect(screen.getByLabelText('Display name')).toHaveValue('Still here')
   expect(loadPreferences().displayName).toBe('')
   await user.click(screen.getByRole('button', { name: 'Reset Guest Data' }))
-  await user.click(screen.getByRole('checkbox'))
+  await user.click(within(screen.getByRole('dialog',{name:'Reset FinTrk guest data?'})).getByRole('checkbox'))
   guestDataApi.failReset = true
   await user.click(screen.getByRole('button', { name: 'Confirm reset' }))
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Reset could not finish')

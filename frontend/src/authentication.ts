@@ -1,3 +1,4 @@
+import { offlineAccount, setOfflineAccount, restoreOfflineAccount, eraseOfflineAccount, synchronizeOffline } from './offlineStorage'
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import { guestRequest } from './guestApi'
@@ -15,18 +16,35 @@ function clearData() { invalidateTransactions(); invalidateGoals(); invalidatePr
 export function useAuthentication() { return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener) } },() => state) }
 export function refreshAuthentication() {
   if (refreshing) return refreshing
+  if(navigator.onLine===false){
+    const user=state.user??restoreOfflineAccount()
+    if(user){
+      const changed=state.user?.id!==user.id
+      setOfflineAccount(user)
+      if(changed)clearData()
+      state={...state,user,enabled:true,initialized:true,error:'',notice:'Offline: using the local account copy. Sign-in will be verified before synchronization.',epoch:state.epoch+(changed?1:0)};emit()
+      return Promise.resolve()
+    }
+  }
   refreshing = guestRequest('/auth/session').then(data => {
     const next = sessionSchema.parse(data)
     const changed = state.user?.id !== next.user?.id || Boolean(state.error)
+    setOfflineAccount(next.user)
     if (changed) clearData()
     state = { ...state,...next,initialized: true,notice: next.enabled !== state.enabled ? '' : state.notice,error: '',epoch: state.epoch+(changed ? 1 : 0) }; emit()
+    if(next.user)void synchronizeOffline()
   }).catch(() => {
+    if(navigator.onLine===false){
+      const user=state.user??restoreOfflineAccount()
+      if(user){setOfflineAccount(user);state={...state,user,enabled:true,initialized:true,error:'',notice:'Offline: using the local account copy. Sign-in will be verified before synchronization.'};emit();return}
+    }
+
     if (!state.error) { clearData(); state = { ...state,epoch: state.epoch+1,error: 'Account session could not be verified. Retry, or sign out to continue as a guest.' }; emit() }
   }).finally(() => { refreshing = null })
   return refreshing
 }
 async function changedIdentity(notice: string,user: z.infer<typeof userSchema> | null = state.user) {
-  clearData(); state = { ...state,user,error: '',notice,epoch: state.epoch+1 }; emit()
+  setOfflineAccount(user); clearData(); state = { ...state,user,error: '',notice,epoch: state.epoch+1 }; emit()
   await refreshAuthentication()
 }
 export async function sendSignInCode(email: string) {
@@ -48,6 +66,19 @@ export async function sendDeletionCode() {
   z.object({ sent: z.literal(true) }).parse(await guestRequest('/auth/delete-code',{ method: 'POST',body: '{}' }))
 }
 export async function deleteAccount(code: string) {
+  const deletedUserId=offlineAccount()?.id
   z.object({ deleted: z.literal(true) }).parse(await guestRequest('/auth/account',{ method: 'DELETE',body: JSON.stringify({ confirmation: 'DELETE_ACCOUNT',code }) }))
-  await changedIdentity('Account deleted. You can continue using FinTrk as a guest.',null)
+  try {if(deletedUserId)await eraseOfflineAccount(deletedUserId,true)}
+  finally {await changedIdentity('Account deleted. You can continue using FinTrk as a guest.',null)}
 }
+
+// A logout/account switch in another tab must immediately hide the previous
+// owner's memory snapshots, even when this tab cannot contact authentication.
+window.addEventListener('storage',event=>{
+  if(event.key!=='fintrk.offline-account'&&event.key!==null)return
+  const selected=restoreOfflineAccount()
+  if(selected?.id===state.user?.id)return
+  setOfflineAccount(null,false);clearData()
+  state={...state,user:null,initialized:false,error:'',notice:'Account changed in another tab. Verify your session to continue.',epoch:state.epoch+1};emit()
+  if(navigator.onLine!==false)void refreshAuthentication()
+})

@@ -1,6 +1,8 @@
+import ReportsPage from './ReportsPage'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import ApplicationLayout from './ApplicationLayout'
 import Home from './Home'
+import InsightsPage from './InsightsPage'
 import TransactionsPage from './TransactionsPage'
 import GoalsPage from './GoalsPage'
 import ProfilePage from './ProfilePage'
@@ -19,9 +21,11 @@ export function ApplicationRoutes() {
     <><Appearance /><Routes key={authentication.epoch}>
       <Route element={<ApplicationLayout />}>
         <Route index element={<Home />} />
+        <Route path="insights" element={<InsightsPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
         <Route path="goals" element={<GoalsPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="reports" element={<ReportsPage />} />
       </Route>
     </Routes></>
   )

@@ -40,6 +40,33 @@ test('amount input rejects text, signs and exponent characters while preserving 
   expect(amount).toHaveValue('')
 })
 
+test('manual income and expense categories differ and incompatible selections require reselection',async()=>{
+ const user=userEvent.setup();renderTransactions()
+ await user.click(screen.getByRole('button',{name:'Add transaction'}))
+ const category=screen.getByLabelText('Category')
+ expect(within(category).queryByRole('option',{name:'Salary'})).not.toBeInTheDocument()
+ await user.selectOptions(category,'Groceries')
+ await user.click(screen.getByRole('radio',{name:'Income'}))
+ expect(category).toHaveValue('')
+ expect(within(category).queryByRole('option',{name:'Groceries'})).not.toBeInTheDocument()
+ expect(within(category).getByRole('option',{name:'Salary'})).toBeInTheDocument()
+ await user.selectOptions(category,'Salary')
+ await user.click(screen.getByRole('radio',{name:'Expense'}))
+ expect(category).toHaveValue('')
+ expect(within(category).getByRole('option',{name:'Groceries'})).toBeInTheDocument()
+})
+
+test('editing an older income record preserves its existing category and ID',async()=>{
+ const record={id:crypto.randomUUID(),type:'income' as const,amountPaise:10000,description:'Earlier reimbursement',category:'Transport' as const,paymentMethod:'UPI' as const,dateTime:new Date().toISOString(),source:'manual' as const}
+ await saveTransaction(record)
+ const user=userEvent.setup();renderTransactions()
+ await user.click(screen.getByRole('button',{name:'Edit Earlier reimbursement'}))
+ expect(screen.getByLabelText('Category')).toHaveValue('Transport')
+ await user.type(screen.getByLabelText('Notes (optional)'),'Preserved')
+ await user.click(screen.getByRole('button',{name:'Save transaction'}))
+ expect(loadTransactions()[0]).toMatchObject({...record,notes:'Preserved'})
+})
+
 test('amount input rejects invalid pasted values and accepts valid decimal paste', async () => {
   const user = userEvent.setup()
   renderTransactions()
@@ -99,8 +126,8 @@ test('creates income and expense, groups by date and persists after remount', as
   await fillEntry(user, 'Lunch')
   await user.click(screen.getByRole('button', { name: 'Save transaction' }))
   expect(screen.getByText('Lunch')).toBeInTheDocument()
-  expect(screen.getByText('−₹125.50')).toBeInTheDocument()
-  expect(screen.getByText('−₹125.50')).toHaveClass('text-error')
+  expect(screen.getByText('−₹125.50',{selector:'p'})).toBeInTheDocument()
+  expect(screen.getByText('−₹125.50',{selector:'p'})).toHaveClass('text-error')
   expect(loadTransactions()[0]).toMatchObject({ amountPaise: 12550, type: 'expense', source: 'manual', paymentMethod: 'UPI' })
   await user.click(screen.getByRole('button', { name: 'Add transaction' }))
   await fillEntry(user, 'Salary payment', '10000.01')
@@ -170,7 +197,7 @@ test('combines case-insensitive search and income/expense filters without changi
   for (const [description, income] of [['Lunch', false], ['Reimbursement', true]] as const) {
     await user.click(screen.getByRole('button', { name: 'Add transaction' }))
     await fillEntry(user, description)
-    if (income) await user.click(screen.getByRole('radio', { name: 'Income' }))
+    if (income) {await user.click(screen.getByRole('radio', { name: 'Income' }));await user.selectOptions(screen.getByLabelText('Category'),'Other')}
     await user.click(screen.getByRole('button', { name: 'Save transaction' }))
   }
   await user.selectOptions(screen.getByLabelText('Filter by transaction type'), 'income')
@@ -278,7 +305,7 @@ test('groups history by local date and sorts dates and times newest first', asyn
     ['Earlier day', '2026-11-27T20:00'], ['Morning', '2026-11-29T08:00'], ['Evening', '2026-11-29T19:00'],
   ]) await saveTransaction({ ...base, id: crypto.randomUUID(), description, dateTime: new Date(dateTime).toISOString() })
   renderTransactions()
-  const sections = screen.getAllByRole('region')
+  const sections = screen.getAllByRole('region').filter(section=>/\d{4}$/.test(section.getAttribute('aria-label') || ''))
   expect(sections.map(section => section.getAttribute('aria-label'))).toEqual(['29 November 2026', '27 November 2026'])
   expect(within(sections[0]).getAllByRole('listitem').map(item => item.textContent)).toEqual([
     expect.stringContaining('Evening'), expect.stringContaining('Morning'),

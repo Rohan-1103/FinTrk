@@ -1,0 +1,63 @@
+import {randomUUID} from 'node:crypto'
+import {test,expect,checkLayout} from './helpers.mjs'
+
+const indiaDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+test('budget history, refunds and historical corrections refresh real rollover balances',async({page})=>{
+ const today=indiaDate(),first=new Date(`${today.slice(0,7)}-01T12:00Z`);first.setUTCDate(0)
+ const end=first.toISOString().slice(0,10),start=`${end.slice(0,7)}-01`
+ const goal={id:randomUUID(),name:'Rollover household',type:'spending',targetPaise:100000,period:'monthly',startDate:start,endDate:end,category:'Groceries',budget:{repeat:true,rollover:true,activeUntil:null,archivedOn:null}}
+ const original={id:randomUUID(),type:'expense',amountPaise:60000,description:'Previous groceries',category:'Groceries',paymentMethod:'UPI',dateTime:`${start}T12:00:00Z`,source:'manual'}
+ expect((await page.request.post('/api/goals',{data:goal})).ok()).toBeTruthy()
+ expect((await page.request.post('/api/transactions/batch',{headers:{'Idempotency-Key':randomUUID()},data:{transactions:[original,{...original,id:randomUUID(),description:'Partial refund',amountPaise:20000,refundOf:original.id}]}})).ok()).toBeTruthy()
+ await page.goto('/goals')
+ let card=page.getByRole('region',{name:goal.name,exact:true})
+ await expect(card).toContainText('₹1,600.00')
+ await card.getByText('Budget history (1)',{exact:true}).click()
+ await expect(card.getByRole('table')).toContainText('₹400.00')
+ expect((await page.request.patch(`/api/transactions/${original.id}`,{data:{amountPaise:80000}})).ok()).toBeTruthy()
+ await page.reload();card=page.getByRole('region',{name:goal.name,exact:true})
+ await expect(card).toContainText('₹1,400.00')
+ await card.getByRole('button',{name:`Edit ${goal.name}`,exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'Edit goal',exact:true})
+ await expect(dialog.getByRole('combobox',{name:'Period',exact:true})).toBeDisabled()
+ await dialog.getByLabel('Target amount (₹)',{exact:true}).fill('2000')
+ await dialog.getByRole('button',{name:'Save goal',exact:true}).click()
+ await expect(dialog).toBeHidden();await expect(card).toContainText('₹2,400.00')
+ const stored=(await (await page.request.get('/api/goals')).json()).goals[0]
+ expect(stored.budgetPeriods[0].targetPaise).toBe(100000)
+ expect(stored.id).toBe(goal.id)
+ await card.getByText('Budget history (1)',{exact:true}).click()
+ await checkLayout(page)
+})
+
+test('weekly budget creation, archive cancellation, archive and confirmed renewal persist',async({page})=>{
+ await page.goto('/goals');await page.getByRole('button',{name:'Create goal',exact:true}).click()
+ let dialog=page.getByRole('dialog',{name:'Create goal',exact:true})
+ await dialog.getByLabel('Goal name',{exact:true}).fill('Weekly transport')
+ await dialog.getByLabel('Target amount (₹)',{exact:true}).fill('500')
+ await dialog.getByRole('combobox',{name:'Goal type',exact:true}).selectOption('spending')
+ await dialog.getByRole('combobox',{name:'Period',exact:true}).selectOption('weekly')
+ await dialog.getByLabel('Start date',{exact:true}).fill(indiaDate())
+ await dialog.getByRole('combobox',{name:'Expense category (optional)',exact:true}).selectOption('Transport')
+ await dialog.getByLabel('Repeat automatically each period',{exact:true}).check()
+ await dialog.getByLabel('Roll over positive unused budget',{exact:true}).check()
+ await dialog.getByRole('button',{name:'Save goal',exact:true}).click();await expect(dialog).toBeHidden()
+ const card=page.getByRole('region',{name:'Weekly transport',exact:true})
+ await expect(card.getByRole('progressbar')).toHaveAttribute('value','0')
+ await card.getByRole('button',{name:'Archive budget',exact:true}).click()
+ await page.getByRole('button',{name:'Cancel',exact:true}).click()
+ await expect(card).toBeVisible()
+ await card.getByRole('button',{name:'Archive budget',exact:true}).click()
+ await page.getByRole('button',{name:'Confirm archive',exact:true}).click()
+ await expect(card).toBeHidden()
+ await page.getByLabel('Show archived budgets and goals',{exact:true}).check();await expect(card).toContainText('Expired')
+ await card.getByRole('button',{name:'Renew budget',exact:true}).click()
+ await page.getByRole('button',{name:'Confirm renewal',exact:true}).click()
+ await expect(page.getByRole('dialog')).toBeHidden()
+ await expect(card.getByRole('button',{name:'Renew budget',exact:true})).toBeDisabled()
+ await page.reload();await expect(card).toBeVisible()
+ const goal=(await (await page.request.get('/api/goals')).json()).goals[0]
+ expect(goal.budget).toMatchObject({repeat:true,rollover:true,archivedOn:null})
+ expect(goal.budgetPeriods).toHaveLength(2)
+ await checkLayout(page)
+})

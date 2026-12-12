@@ -1,10 +1,11 @@
+import ExpenseChart from './ExpenseChart'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Cell, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowUpRight, CalendarDays, Wallet } from 'lucide-react'
 import { calculateFinancials, getReportingRange, type DatePeriod } from './financialCalculations'
 import { loadTransactions, subscribeToTransactions, transactionsAreLoading, refreshTransactions } from './transactionStorage'
-import { formatINR, type Transaction } from './transactionModel'
+import { formatTransactionDate, formatINR, type Transaction } from './transactionModel'
 
 function readTransactions() {
   try { return { transactions: loadTransactions(), error: '' } }
@@ -46,9 +47,9 @@ export default function FinancialDashboard() {
 
   return (
     <section aria-labelledby={`${id}-title`} className="mt-12 border-t border-line pt-10">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <span className="flex size-10 items-center justify-center rounded-control bg-secondary text-primary"><Wallet size={21} aria-hidden="true" /></span>
-        <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">A clearer picture</p><h2 id={`${id}-title`} className="mt-1 text-2xl font-semibold tracking-tight">Your money at a glance</h2></div>
+        <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">A clearer picture</p><h2 id={`${id}-title`} className="mt-1 text-2xl font-semibold tracking-tight">Your money at a glance</h2></div><Link to="/insights" className="ml-auto inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary">Explore insights<ArrowUpRight size={16} aria-hidden="true" /></Link>
       </div>
       <fieldset className="mt-6">
         <legend className="mb-3 text-sm font-medium">Reporting period</legend>
@@ -85,7 +86,7 @@ export default function FinancialDashboard() {
         <div className="mt-4 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
           <section aria-label="Spending trend" className={cardClass}>
             <h3 className="text-base font-semibold">Spending trend</h3><p className="mt-1 text-xs text-muted">Daily expenses · Selected period</p>
-            {data.totalExpensesPaise === 0 ? <p className="flex h-60 items-center justify-center text-sm text-muted">No expenses in this period.</p> : <>
+            {data.dailySpending.every(day=>day.amountPaise===0) ? <p className="flex h-60 items-center justify-center text-sm text-muted">No expenses in this period.</p> : <>
               <div className="mt-5 h-60 min-w-0" role="img" aria-label="Line chart of daily spending in the selected period">
                 <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 500, height: 240 }}>
                   <LineChart data={data.dailySpending} margin={{ top: 10, right: 16, bottom: 5, left: 0 }}>
@@ -103,11 +104,7 @@ export default function FinancialDashboard() {
           <section aria-label="Expense categories" className={cardClass}>
             <h3 className="text-base font-semibold">Expense categories</h3><p className="mt-1 text-xs text-muted">Where your money went · Selected period</p>
             {data.categoryExpenses.length === 0 ? <p className="flex h-60 items-center justify-center text-sm text-muted">No expenses to break down yet.</p> : <>
-              <div className="h-52" role="img" aria-label="Donut chart of expenses by category">
-                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 350, height: 208 }}>
-                  <PieChart><Pie data={data.categoryExpenses} dataKey="amountPaise" nameKey="category" innerRadius={55} outerRadius={85} paddingAngle={2} isAnimationActive={false}>{data.categoryExpenses.map((item, index) => <Cell key={item.category} fill={chartColors[index % chartColors.length]} />)}</Pie><Tooltip formatter={value => formatINR(Number(value))} /></PieChart>
-                </ResponsiveContainer>
-              </div>
+              <ExpenseChart data={data.categoryExpenses.map(item => ({ label: item.category, amountPaise: item.amountPaise }))} label="Donut chart of expenses by category" />
               <dl className="space-y-2 text-xs">{data.categoryExpenses.map((item, index) => <div key={item.category} className="flex items-center justify-between gap-3"><dt className="flex items-center gap-2"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: chartColors[index % chartColors.length] }} />{item.category}</dt><dd className="font-medium">{formatINR(item.amountPaise)}</dd></div>)}</dl>
             </>}
           </section>
@@ -116,7 +113,7 @@ export default function FinancialDashboard() {
         <section aria-label="Recent transactions" className={`${cardClass} mt-4`}>
           <div className="flex items-center justify-between gap-3"><h3 className="text-base font-semibold">Recent transactions</h3><Link to="/transactions" className="flex min-h-11 items-center gap-1 rounded-control px-2 text-xs font-semibold text-primary">View All<ArrowUpRight size={16} aria-hidden="true" /></Link></div>
           <p className="mb-3 text-xs text-muted">Five most recent entries in the selected period.</p>
-          {data.recentTransactions.length === 0 ? <p className="py-7 text-sm text-muted">No transactions in this period. Add an income or expense to get started.</p> : <ul className="divide-y divide-line">{data.recentTransactions.map(transaction => <li key={transaction.id} className="flex items-center justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{transaction.description}</p><p className="mt-1 text-xs text-muted">{transaction.category} · {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(transaction.dateTime))}</p></div><p className={`shrink-0 text-sm font-semibold ${transaction.type === 'income' ? 'text-success' : 'text-error'}`}>{transaction.type === 'income' ? '+' : '−'}{formatINR(transaction.amountPaise)}</p></li>)}</ul>}
+          {data.recentTransactions.length === 0 ? <p className="py-7 text-sm text-muted">No transactions in this period. Add an income or expense to get started.</p> : <ul className="divide-y divide-line">{data.recentTransactions.map(transaction => <li key={transaction.id} className="flex items-center justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{transaction.refundOf?`Refund: ${transaction.description}`:transaction.description}</p><p className="mt-1 text-xs text-muted">{transaction.category} · {formatTransactionDate(transaction)}</p></div><p className={`shrink-0 text-sm font-semibold ${(transaction.type === 'income' || transaction.refundOf) ? 'text-success' : 'text-error'}`}>{(transaction.type === 'income' || transaction.refundOf) ? '+' : '−'}{formatINR(transaction.amountPaise)}</p></li>)}</ul>}
         </section>
       </>}
     </section>

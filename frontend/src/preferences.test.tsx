@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Appearance from './Appearance'
-import { defaultPreferences, loadPreferences, resetGuestData, savePreferences, saveAppearance, subscribeToAppearance, refreshPreferences } from './preferences'
+import { defaultPreferences, loadPreferences, resetGuestData, savePreferences, saveAppearance, subscribeToAppearance, refreshPreferences, invalidatePreferences } from './preferences'
 import { guestDataApi } from './test/transactionApi'
 
 beforeEach(() => localStorage.clear())
@@ -48,6 +48,18 @@ test('failed reset retains local data and appearance', async () => {
   saveAppearance('dark'); guestDataApi.failReset = true
   await expect(resetGuestData(true)).rejects.toThrow()
   expect(localStorage.getItem('fintrk.appearance')).toBe('"dark"')
+})
+
+test('an old account profile response cannot replace the current identity after invalidation',async()=>{
+ let finish!:(value:Response)=>void
+ const previous=new Promise<Response>(resolve=>{finish=resolve})
+ vi.stubGlobal('fetch',vi.fn().mockReturnValueOnce(previous).mockResolvedValue(new Response(JSON.stringify({displayName:'Current account',voiceLanguage:'Hindi'}))))
+ const stale=refreshPreferences().catch(()=>undefined)
+ invalidatePreferences();saveAppearance('light')
+ const current=refreshPreferences()
+ finish(new Response(JSON.stringify({displayName:'Previous account',voiceLanguage:'English'})))
+ await stale;await current
+ expect(loadPreferences()).toEqual({displayName:'Current account',voiceLanguage:'Hindi',appearance:'light'})
 })
 test('appearance subscribers receive only matching storage changes and can unsubscribe', () => {
   const listener = vi.fn(), stop = subscribeToAppearance(listener)

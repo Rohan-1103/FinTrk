@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
-import { amountInputSchema, categories, paymentMethods, transactionSchema, type Transaction, type TransactionProposal } from '@fintrk/transactions'
-import { amountForInput, formatINR } from './transactionModel'
+import { useEffect, useRef, useState } from 'react'
+import { amountInputSchema, categories, paymentMethods, transactionSchema, type ConversationConfirmation, type Transaction, type TransactionProposal } from '@fintrk/transactions'
+import { amountForInput, formatTransactionDate, formatINR } from './transactionModel'
 import { saveTransactions } from './transactionStorage'
 
 function indiaInput(dateTime: string) {
@@ -16,13 +16,23 @@ function inputToInstant(value: string) {
   return date.toISOString()
 }
 
-export default function TransactionReview({ proposals, onSaved }: { proposals: TransactionProposal[]; onSaved: (count: number) => void }) {
+export default function TransactionReview({ proposals, onSaved, conversation, onBusy, onDraftChange }: { onDraftChange?:(proposals:TransactionProposal[])=>void; conversation?:ConversationConfirmation; onBusy?:(value:boolean)=>void; proposals: TransactionProposal[]; onSaved: (count: number) => void }) {
   const [drafts, setDrafts] = useState(() => proposals.map(proposal => ({ ...proposal, id: crypto.randomUUID(), amount: amountForInput(proposal.amountPaise), dateInput: indiaInput(proposal.dateTime) })))
   const [errors, setErrors] = useState<Record<string, Record<string, string>>>({})
   const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const confirmation = useRef(false)
+  const edited=useRef(false)
+  useEffect(()=>{
+    if(!edited.current || !onDraftChange)return
+    const parsed=drafts.map(draft=>{
+      const amount=amountInputSchema.safeParse(draft.amount)
+      const dateTime=draft.dateInput===indiaInput(draft.dateTime)?draft.dateTime:inputToInstant(draft.dateInput)
+      return transactionSchema.omit({id:true}).safeParse({...draft,amountPaise:amount.success?amount.data:0,dateTime})
+    })
+    if(parsed.every(result=>result.success))onDraftChange(parsed.map(result=>result.data!))
+  },[drafts,onDraftChange])
 
   const totals = { income: 0n, expense: 0n }
   let validTotals = true
@@ -35,7 +45,8 @@ export default function TransactionReview({ proposals, onSaved }: { proposals: T
 
   function update(id: string, field: string, value: string) {
     if (confirmation.current) return
-    setDrafts(previous => previous.map(draft => draft.id === id ? { ...draft, [field]: value } : draft))
+    edited.current=true
+    setDrafts(previous => previous.map(draft => draft.id === id ? { ...draft, [field]: value,...(field==='dateInput'?{timePrecision:null}:{}) } : draft))
     setSaveError('')
   }
 
@@ -61,15 +72,16 @@ export default function TransactionReview({ proposals, onSaved }: { proposals: T
     }
     confirmation.current = true
     setSaving(true)
+    onBusy?.(true)
     try {
-      await saveTransactions(records)
+      await saveTransactions(records,false,conversation)
       setSaved(true)
       setSaveError('')
       onSaved(records.length)
     } catch {
       confirmation.current = false
       setSaveError('Unable to confirm the batch save. Your draft is preserved; retry with the same proposals to avoid duplicates.')
-    } finally { setSaving(false) }
+    } finally { setSaving(false);onBusy?.(false) }
   }
 
   const inputClass = 'mt-1 min-h-11 w-full min-w-0 rounded-control border border-line bg-surface px-3 py-2 text-sm'
@@ -94,8 +106,8 @@ export default function TransactionReview({ proposals, onSaved }: { proposals: T
             <label className="text-xs font-medium">Category<select value={draft.category} onChange={event => update(draft.id, 'category', event.target.value)} className={inputClass}>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
             <label className="text-xs font-medium">Payment method<select value={draft.paymentMethod} onChange={event => update(draft.id, 'paymentMethod', event.target.value)} className={inputClass}>{paymentMethods.map(method => <option key={method}>{method}</option>)}</select></label>
           </div>
-          <div><label className="block text-xs font-medium">Date and time (Asia/Kolkata)<input type="datetime-local" step="1" value={draft.dateInput} onChange={event => update(draft.id, 'dateInput', event.target.value)} className={inputClass} {...accessibility('dateTime')} /></label>{hint('dateTime')}</div>
-          <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">Source: {draft.source === 'voice' ? 'Voice' : 'Manual text'}</p><button type="button" onClick={() => { if (!confirmation.current) setDrafts(previous => previous.filter(item => item.id !== draft.id)) }} className="min-h-11 rounded-control px-2 text-xs font-medium text-error">Remove proposal {index + 1}</button></div>
+          <div><label className="block text-xs font-medium">Date and time (Asia/Kolkata)<input type="datetime-local" step="1" value={draft.dateInput} onChange={event => update(draft.id, 'dateInput', event.target.value)} className={inputClass} {...accessibility('dateTime')} /></label>{hint('dateTime')}{draft.timePrecision&&<p className="mt-1 text-xs text-muted">{formatTransactionDate(draft)}. The clock value above is a sorting anchor. Editing it specifies an exact time.</p>}</div>
+          <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">Source: {draft.source === 'voice' ? 'Voice' : 'Manual text'}</p><button type="button" onClick={() => { if (!confirmation.current) {edited.current=true;setDrafts(previous => previous.filter(item => item.id !== draft.id))} }} className="min-h-11 rounded-control px-2 text-xs font-medium text-error">Remove proposal {index + 1}</button></div>
         </fieldset>
       })}
       {drafts.length === 0 && <p className="text-sm text-muted">All proposals removed. Record again or cancel to start over.</p>}

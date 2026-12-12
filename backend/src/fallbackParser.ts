@@ -1,3 +1,4 @@
+import {parseAdvancedCommand} from './advancedLoggingParser.ts'
 import { amountInputSchema, paymentMethods, type Transaction } from '@fintrk/transactions'
 import type { ModelInterpretation } from './interpretation.ts'
 
@@ -11,7 +12,7 @@ function classify(description: string): Transaction['category'] {
   return 'Other'
 }
 
-export function parseSimpleCommand(text: string): ModelInterpretation {
+function parseLegacyCommand(text: string): ModelInterpretation {
   const clarify = (clarification: string): ModelInterpretation => ({ clarification, transactions: [] })
   if (/[^\x00-\x7F₹]/.test(text)) return clarify('The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?')
   if (/\b(about|around|maybe|approximately|between|or|roughly)\b/i.test(text)) return clarify('What exact amount and description should be used for each transaction?')
@@ -52,3 +53,5 @@ export function parseSimpleCommand(text: string): ModelInterpretation {
   }
   return { clarification: null, transactions }
 }
+
+export function parseSimpleCommand(text:string):ModelInterpretation { return parseAdvancedCommand(text)??parseLegacyCommand(text) }

@@ -24,7 +24,7 @@ export default function GoalAnalyticsPanel({ goals, contributions, transactions,
       <div className={cardClass}><dt className="text-sm text-muted">Total allocated savings</dt><dd className="mt-3 break-all text-2xl font-semibold text-success">{formatINR(data.totalAllocatedPaise)}</dd></div>
       <div className={cardClass}><dt className="text-sm text-muted">Completed goals</dt><dd className="mt-3 text-3xl font-semibold text-primary">{data.completedCount}</dd></div>
     </dl>
-    <p className="mt-3 text-xs leading-5 text-muted">Allocated savings are actual contributions within each savings goal's dates, including completed and expired goals. Targets are not allocations.</p>
+    <p className="mt-3 text-xs leading-5 text-muted">Allocated savings are theoretical contributions within each savings goal's dates, including completed and expired goals. Targets are not allocations.</p>
     <div className="mt-5 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
       <section aria-label="Savings contribution trend" className={cardClass}>
         <h3 className="text-base font-semibold">Savings contribution trend</h3><p className="mt-1 text-xs text-muted">Daily totals on recorded contribution dates · Asia/Kolkata</p>
@@ -44,7 +44,7 @@ export default function GoalAnalyticsPanel({ goals, contributions, transactions,
         </>}
       </section>
       <section aria-label="Goal allocation" className={cardClass}>
-        <h3 className="text-base font-semibold">Goal allocation</h3><p className="mt-1 text-xs text-muted">Actual savings allocated to each goal</p>
+        <h3 className="text-base font-semibold">Goal allocation</h3><p className="mt-1 text-xs text-muted">Theoretical savings allocated to each goal</p>
         {data.allocations.length === 0 ? <p className="flex h-60 items-center justify-center text-center text-sm text-muted">No allocated savings yet.</p> : <>
           <div role="img" aria-label="Pie chart of savings allocated by goal" className="h-56">
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 350, height: 224 }}><PieChart><Pie data={data.allocations} dataKey="amountPaise" nameKey="name" outerRadius={85} isAnimationActive={false}>{data.allocations.map((item, index) => <Cell key={item.id} fill={colors[index % colors.length]} />)}</Pie><Tooltip formatter={value => formatINR(Number(value))} /></PieChart></ResponsiveContainer>

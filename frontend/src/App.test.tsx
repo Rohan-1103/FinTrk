@@ -93,7 +93,7 @@ test('keyboard navigation activates links and keeps focus in the dialog until Es
   expect(screen.getByRole('navigation').closest('[inert]')).toBeInTheDocument()
   expect(document.body.style.overflow).toBe('hidden')
   await user.tab()
-  expect(screen.getByRole('button', { name: 'Record again' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'New Conversation' })).toHaveFocus()
   await user.tab({ shift: true })
   expect(close).toHaveFocus()
   await user.tab({ shift: true })

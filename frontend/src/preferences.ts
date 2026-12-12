@@ -13,6 +13,7 @@ const eventName = 'fintrk:preferences-changed'
 let profile: Profile | null = null
 let error = ''
 let refreshing: Promise<Preferences> | null = null
+let generation=0
 
 export function loadAppearance(): Preferences['appearance'] {
   const value = localStorage.getItem(appearanceKey)
@@ -32,22 +33,26 @@ export function loadPreferences(): Preferences {
   return { ...value, appearance: loadAppearance() }
 }
 export function profileIsLoading() { return !profile && !error }
-export function invalidatePreferences() { profile = null; error = ''; window.dispatchEvent(new Event(eventName)) }
+export function invalidatePreferences() { generation++;refreshing=null;profile = null; error = ''; window.dispatchEvent(new Event(eventName)) }
 export function refreshPreferences() {
   if (refreshing) return refreshing
-  refreshing = guestRequest('/profile').then(data => {
+  const requestGeneration=generation
+  const pending = guestRequest('/profile').then(data => {
+    if(requestGeneration!==generation)throw new Error('The active profile changed.')
     profile = profileSchema.parse(data); error = ''
     window.dispatchEvent(new Event(eventName))
     return loadPreferences()
   }).catch(failure => {
-    profile = null; error = 'Unable to read preferences from the backend.'
-    window.dispatchEvent(new Event(eventName)); throw failure
-  }).finally(() => { refreshing = null })
-  return refreshing
+    if(requestGeneration===generation){profile = null; error = 'Unable to read preferences from the backend.';window.dispatchEvent(new Event(eventName))}throw failure
+  }).finally(() => { if(refreshing===pending)refreshing = null })
+  refreshing=pending
+  return pending
 }
 export function savePreferences(preferences: Preferences) {
   const value = preferencesSchema.parse(preferences)
+  const requestGeneration=generation
   return guestRequest('/profile',{ method: 'PATCH',body: JSON.stringify({ displayName: value.displayName,voiceLanguage: value.voiceLanguage }) }).then(data => {
+    if(requestGeneration!==generation)throw new Error('The active profile changed. Reload preferences before saving.')
     profile = profileSchema.parse(data); error = ''
     saveAppearance(value.appearance)
     localStorage.removeItem('fintrk.preferences')

@@ -15,6 +15,10 @@ export function createGuestDataRouter(database: Repository) {
   router.get('/goals/:id', async (req,res) => { res.json(await (res.locals.repository as Repository ?? database).getGoal(res.locals.guest,idSchema.parse(req.params.id))) })
   router.post('/goals', async (req,res) => { res.status(201).json(await (res.locals.repository as Repository ?? database).createGoal(res.locals.guest,goalSchema.parse(req.body))) })
   router.patch('/goals/:id', async (req,res) => { res.json(await (res.locals.repository as Repository ?? database).updateGoal(res.locals.guest,idSchema.parse(req.params.id),goalPatch.parse(req.body))) })
+  router.post('/goals/:id/renew',async(req,res)=>{
+    const input=z.object({confirmation:z.literal('RENEW_BUDGET'),requestId:idSchema}).strict().parse(req.body)
+    res.json(await (res.locals.repository as Repository??database).renewBudget(res.locals.guest,idSchema.parse(req.params.id),input.requestId))
+  })
   router.delete('/goals/:id', async (req,res) => { res.json(await (res.locals.repository as Repository ?? database).deleteGoal(res.locals.guest,idSchema.parse(req.params.id))) })
   router.get('/goals/:id/contributions', async (req,res) => {
     const goal = await (res.locals.repository as Repository ?? database).getGoal(res.locals.guest,idSchema.parse(req.params.id))
@@ -40,7 +44,7 @@ export function createGuestDataRouter(database: Repository) {
     if (error instanceof DatabaseInvalid) { res.status(400).json({ error: error.message }); return }
     if (error instanceof DatabaseNotFound) res.status(404).json({ error: error.message })
     else if (error instanceof DatabaseConflict) res.status(409).json({ error: error.message })
-    else if (error instanceof ZodError || error?.name === 'ZodError') res.status(400).json({ error: 'Invalid goal, contribution or profile data.' })
+    else if (error instanceof ZodError || error?.name === 'ZodError' || error instanceof RangeError) res.status(400).json({ error: 'Invalid goal, contribution or profile data.' })
     else if (error.type === 'entity.parse.failed') res.status(400).json({ error: 'Invalid JSON.' })
     else if (error.type === 'entity.too.large') res.status(413).json({ error: 'Request is too large.' })
     else res.status(500).json({ error: 'Unable to access guest data. Please try again.' })

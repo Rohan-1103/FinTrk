@@ -1,5 +1,6 @@
+export class AssistantRequestError extends Error { constructor(message:string,readonly conversation:import('@fintrk/transactions').ConversationStamp|null=null){super(message)} }
 import { z } from 'zod'
-import { interpretationRequestSchema, interpretationResponseSchema, type ClarificationContext, type InterpretationResponse, type TransactionProposal } from '@fintrk/transactions'
+import { conversationStampSchema, interpretationRequestSchema, interpretationResponseSchema, type ClarificationContext, type InterpretationResponse, type TransactionProposal } from '@fintrk/transactions'
 
 const healthResponseSchema = z.object({ status: z.literal('ok') })
 export type HealthResponse = z.infer<typeof healthResponseSchema>
@@ -44,11 +45,11 @@ export async function transcribeAudio(audio: Blob, signal: AbortSignal): Promise
   return result.data.text
 }
 
-export async function interpretCommand(text: string, source: TransactionProposal['source'], signal: AbortSignal, clarification?: ClarificationContext): Promise<InterpretationResponse> {
-  const body = interpretationRequestSchema.parse({ text, source, ...(clarification ? { clarification } : {}) })
+export async function interpretCommand(text: string, source: TransactionProposal['source'], signal: AbortSignal, clarification?: ClarificationContext, conversation?: {id:string;revision?:number;selectedId?:string}, pendingProposals?:TransactionProposal[]): Promise<InterpretationResponse> {
+  const body = interpretationRequestSchema.parse({ text, source, ...(clarification ? { clarification } : {}),...(pendingProposals?{pendingProposals}:{}) })
   let response: Response
   try {
-    response = await fetch('/api/assistant/interpret', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), signal })
+    response = await fetch('/api/assistant/interpret', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(conversation ? {'X-FinTrk-Conversation':conversation.id,...(conversation.revision!==undefined?{'X-FinTrk-Conversation-Revision':String(conversation.revision)}:{}),...(conversation.selectedId?{'X-FinTrk-Selected-Transaction':conversation.selectedId}:{})} : {}) }, body: JSON.stringify(body), signal })
   } catch (error) {
     if (signal.aborted) throw error
     throw new Error('Unable to reach the interpretation service. Check your connection and try again.')
@@ -56,9 +57,14 @@ export async function interpretCommand(text: string, source: TransactionProposal
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const parsed = errorSchema.safeParse(data)
-    throw new Error(parsed.success ? parsed.data.error : 'Interpretation is unavailable. Please try again.')
+    const stamp=conversationStampSchema.safeParse(data && typeof data==='object' && 'conversation' in data?data.conversation:null)
+    throw new AssistantRequestError(parsed.success ? parsed.data.error : 'Interpretation is unavailable. Please try again.',stamp.success?stamp.data:null)
   }
   const parsed = interpretationResponseSchema.safeParse(data)
   if (!parsed.success) throw new Error('The transaction proposals could not be validated. Please try again; nothing has been saved.')
   return parsed.data
+}
+
+export async function clearAssistantConversation(id:string) {
+  await fetch(`/api/assistant/conversation/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{Accept:'application/json'},keepalive:true}).catch(()=>undefined)
 }
