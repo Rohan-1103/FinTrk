@@ -1,8 +1,17 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, test } from 'vitest'
 import App, { ApplicationRoutes } from './App'
+import {authenticationRequest} from './test/transactionApi'
+
+test('a verified startup session is reused while returning focus still revalidates it', async () => {
+  authenticationRequest.mockClear()
+  render(<MemoryRouter><ApplicationRoutes /></MemoryRouter>)
+  expect(authenticationRequest).not.toHaveBeenCalled()
+  fireEvent.focus(window)
+  await waitFor(() => expect(authenticationRequest).toHaveBeenCalledTimes(1))
+})
 
 test('renders the application name, tagline, and description', () => {
   render(<App />)

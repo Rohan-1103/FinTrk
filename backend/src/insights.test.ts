@@ -7,6 +7,19 @@ const record=(amountPaise:number,date='2026-12-01',patch:Partial<Transaction>={}
 const original=record(10000,'2026-12-01',{merchant:'Corner Store'}),food=record(30000,'2026-12-02',{merchant:'Cafe',category:'Food & Drink',paymentMethod:'Cash'}),refund=record(5000,'2026-12-03',{refundOf:original.id,paymentMethod:'Cash'})
 const records=[record(1000000,'2026-12-01',{type:'income',category:'Salary'}),original,food,refund,record(999999,'2026-12-02',{deletedAt:now.toISOString()}),record(500000,'2026-11-30',{type:'income',category:'Salary'}),record(20000,'2026-11-30',{category:'Transport'})]
 
+test('dense date buckets preserve exact weekday, monthly and refund totals without mutating input',()=>{
+ const dense=Array.from({length:2000},()=>record(101))
+ dense.push(record(51,'2026-12-01',{refundOf:dense[0].id}))
+ const before=structuredClone(dense)
+ const result=calculateInsights(dense,[],'custom',range,now).current
+ expect(result.kpis.expenses).toBe(201949)
+ expect(result.week.find(item=>item.label==='Tuesday')?.amountPaise).toBe(201949)
+ expect(result.week.filter(item=>item.label!=='Tuesday').every(item=>item.amountPaise===0)).toBe(true)
+ expect(result.flow.find(item=>item.label==='2026-12-01')?.expenditurePaise).toBe(201949)
+ expect(result.savings).toEqual([{label:'2026-12',amountPaise:-201949}])
+ expect(dense).toEqual(before)
+})
+
 test('all KPIs and descriptive insights use the exact same selected active transaction set',()=>{
  const report=calculateInsights(records,[],'custom',range,now,true),data=report.current
  expect(data.kpis).toEqual({income:1000000,expenses:35000,savings:965000,rate:96.5,average:11667,count:4})

@@ -39,16 +39,26 @@ function snapshot(records:readonly Transaction[],goals:readonly Goal[],range:Rep
  let cumulative=0
  const daily=financial.dailySpending.map(item=>{cumulative=sum([cumulative,item.amountPaise]);return {...item,cumulativePaise:cumulative}})
  const monthly=new Map<string,Transaction[]>(),flows=new Map<string,Transaction[]>()
+ const weekdayAmounts=new Map<string,number[]>()
  const monthlyGrain=days>62
  for(const item of selected){
   const date=reportingDate(item.dateTime),month=date.slice(0,7),bucket=monthlyGrain?month:date
-  monthly.set(month,[...(monthly.get(month)??[]),item]);flows.set(bucket,[...(flows.get(bucket)??[]),item])
+  // These buckets belong to this calculation; append without copying the growing
+  // history for every record. Reuse the reporting date for weekday totals too.
+  if(!monthly.has(month))monthly.set(month,[])
+  if(!flows.has(bucket))flows.set(bucket,[])
+  monthly.get(month)!.push(item);flows.get(bucket)!.push(item)
+  if(item.type==='expense'){
+   const weekday=spendingWeekday(date)
+   if(!weekdayAmounts.has(weekday))weekdayAmounts.set(weekday,[])
+   weekdayAmounts.get(weekday)!.push(expenditurePaise(item))
+  }
  }
  const monthKeys=[...new Set(daily.map(item=>item.date.slice(0,7)))],flowKeys=monthlyGrain?monthKeys:daily.map(item=>item.date)
  const flow=flowKeys.map(label=>{const value=summarizeTransactions(flows.get(label)??[]);return {label,incomePaise:value.incomePaise,expenditurePaise:value.expenditurePaise}})
  const savings=monthKeys.map(label=>{const value=summarizeTransactions(monthly.get(label)??[]);return {label,amountPaise:value.netPaise}})
  const methods=[...new Set(expense.map(item=>item.paymentMethod))].map(label=>({label,amountPaise:sum(expense.filter(item=>item.paymentMethod===label).map(expenditurePaise))})).sort((a,b)=>b.amountPaise-a.amountPaise||a.label.localeCompare(b.label))
- const week=weekdays.map(label=>({label,amountPaise:sum(expense.filter(item=>spendingWeekday(reportingDate(item.dateTime))===label).map(expenditurePaise))}))
+ const week=weekdays.map(label=>({label,amountPaise:sum(weekdayAmounts.get(label)??[])}))
  const merchants=new Map<string,{label:string;groups:Set<string>;transactions:string[]}>()
  for(const item of purchases){if(!item.merchant?.trim())continue;const key=merchantKey(item.merchant),entry=merchants.get(key)??{label:item.merchant.trim().replace(/\s+/g,' '),groups:new Set<string>(),transactions:[]};entry.groups.add(item.splitGroupId??item.id);entry.transactions.push(item.id);merchants.set(key,entry)}
  const merchantRows=[...merchants].map(([key,value])=>({key,label:value.label,count:value.groups.size,transactions:value.transactions})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'en-IN'))

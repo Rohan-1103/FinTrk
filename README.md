@@ -92,7 +92,7 @@ npm test --prefix backend
 npm test --prefix frontend
 npm run typecheck --prefix backend
 npm run typecheck --prefix frontend
-npm run test:coverage --prefix frontend
+npm run test:coverage --prefix frontend -- src/financialCalculations.test.ts --pool=threads
 npm run build --prefix frontend
 npm run build --prefix backend
 ```
@@ -120,13 +120,13 @@ npm run test:e2e:report
 
 On Linux CI, use `npx playwright install --with-deps chromium`. If C: is nearly full on Windows, set `$env:PLAYWRIGHT_BROWSERS_PATH="$PWD\.cache\ms-playwright"` in PowerShell before both the install and test commands to place browsers on the repository's drive.
 
-The suite builds both projects and launches the real production server on port 4173 with a temporary SQLite database and all provider credentials explicitly cleared. Do not run against a real financial database. Tests cover 360px, 768px and 1440px Chromium viewports, actual API persistence and guest isolation. Voice tests use a synthetic browser microphone and mocked transcription/interpretation HTTP responses; they do not contact Groq or validate real recognition quality. Accessibility checks use axe and keyboard interactions; screenshots and the HTML report are generated locally in ignored test-output directories. No automatic retries hide failures.
+The suite builds both projects and launches the real production server on port 4173 with a temporary SQLite database and all provider credentials explicitly cleared. Do not run against a real financial database. Tests cover 360px, 390px, 768px, 1024px and 1440px Chromium viewports, actual API persistence and guest isolation. Voice tests use a synthetic browser microphone and mocked transcription/interpretation HTTP responses; they do not contact Groq or validate real recognition quality. Accessibility checks use axe and keyboard interactions; screenshots and the HTML report are generated locally in ignored test-output directories. No automatic retries hide failures.
 
-See [REGRESSION_REPORT.md](REGRESSION_REPORT.md) for the actual SPEC 19 results, fixes, verification scope and remaining limitations.
+See [REGRESSION_REPORT.md](REGRESSION_REPORT.md) for the final SPEC 37 results, coverage, measured performance and remaining release gates.
 
 ## Render deployment preparation
 
-This repository is prepared for a **Docker Web Service**, serving React and `/api` from one HTTPS origin. These instructions do not claim an actual Render deployment has been performed.
+This repository is prepared for a **Docker Web Service**, serving React and `/api` from one HTTPS origin. The existing SPEC 36 deployment was verified live during SPEC 37. SPEC 37 changes remain local pending manual release approval; the setup below also applies to a new service.
 
 1. In Render, choose **New → Web Service**, connect GitHub, and grant Render access to the private `Rohan-1103/FinTrk` repository. Select branch `main` and runtime **Docker**. Keep the root directory empty (repository root), Docker build context `.`, and Dockerfile path `./Dockerfile`.
 2. Keep the image's default start command (`node dist/server.js` from `/app/backend`). Set the health check path to **`/api/health`**. Express binds to `HOST=0.0.0.0` from the Docker image and reads Render's `PORT`; the container health check uses the same variable. Docker Compose is for local startup and is not run by Render.
@@ -145,7 +145,7 @@ Render references: [Docker deployments](https://render.com/docs/docker), [web se
 - Browser microphone access requires localhost or HTTPS and a supported browser. For remote/mobile hosting, configure HTTPS; ordinary LAN HTTP will not enable recording.
 - Groq transcription and multilingual interpretation require credentials and network availability. Without them, only the limited English numeric parser and manual entry are supported.
 - Audio and transcripts are processed temporarily, without persistent raw recordings or transcripts. Configured external AI providers process submitted commands; confirmed transaction records are persisted.
-- SQLite guest ownership depends on a browser cookie. Clearing it loses access to that guest's records. Browser appearance preferences remain local; Supabase accounts are optional.
+- SQLite guest ownership depends on a browser cookie. Clearing it loses access to that guest's records. Signed-in appearance and personalization persist in the authorized user profile, with an account-scoped local copy; Supabase accounts are optional.
 - This is a hackathon prototype with no bank integration or financial advice. Back up persistent storage before operational use. Cloud provider quotas, SMTP delivery and model availability depend on your provider configuration.
 
 
@@ -301,7 +301,7 @@ Recognized financial questions now use deterministic intent extraction even when
 
 After successful confirmation of interpreted transaction logging, the assistant closes and the underlying page shows the saved count. Failed saves and unsaved proposals stay open. Opening the assistant again starts a fresh conversation. Manual income offers Salary, Business, Gifts and Other; expense choices omit Salary. Switching type clears an incompatible category. Older records retain their existing categories and IDs when edited.
 
-Appearance remains browser-local. Profile loading now retains the saved appearance and merges only fields actually edited during loading. Late profile responses from a previous identity cannot replace the active profile. These changes prevent a loading/default draft from replacing Light with System during sign-out/sign-in or subsequent preference saving. They do not introduce cross-device appearance synchronization or require a database migration.
+Historical behavior (superseded by migration 012 and SPEC 34): appearance remained browser-local. Profile loading retains the saved appearance and merges only fields actually edited during loading. Late profile responses from a previous identity cannot replace the active profile. These changes prevent a loading/default draft from replacing Light with System during sign-out/sign-in or subsequent preference saving. They do not introduce cross-device appearance synchronization or require a database migration.
 
 Invalid email codes now report **Invalid or expired email code. Check the code or request a new one.** Guest migration has a plain-language explanation: it moves this browser's pre-sign-in cloud guest records into the verified account after explicit confirmation; it is optional, and existing account profile details are retained.
 
@@ -451,7 +451,7 @@ Alerts are evaluated from actual repository records by the existing deterministi
 
 Stable owner-scoped keys prevent repeat alerts for a budget threshold/period, recurring occurrence, goal deadline/completion, summary period or daily reminder date. Re-evaluation updates the facts while preserving read/dismiss states. Refunds, corrections, archiving, resolved drafts or disabling a type make ineligible alerts inactive; history remains available and no longer contributes to unread counts. Re-crossing the same threshold in the same period reuses its existing notification. Historical notices cannot create a second browser banner. Weekly/monthly summaries cover only the latest fully completed calendar period with saved records, rather than generating every missed historical summary. Daily reminders appear after the configured time when no original active expense has been recorded for that India reporting date.
 
-Browser notifications are optional and require the explicit **Allow browser notifications** action in Profile, followed by **Save alert settings**. Unsupported/blocked browsers retain full in-app functionality. Banners contain generic text, and an atomic server-side claim allows at most one foreground delivery attempt per fresh unread alert across tabs. Permission alone does not enable delivery. Delivery failures still leave the in-app alert available. **There is no service worker, background push infrastructure or closed-browser notification schedule.** Reminders may appear on the next visit rather than exactly at their configured time. OS/banner delivery itself depends on browser and device settings.
+Browser notifications are optional and require the explicit **Allow browser notifications** action in Profile, followed by **Save alert settings**. Unsupported/blocked browsers retain full in-app functionality. Banners contain generic text, and an atomic server-side claim allows at most one foreground delivery attempt per fresh unread alert across tabs. Permission alone does not enable delivery. Delivery failures still leave the in-app alert available. **Notifications have no background push infrastructure or closed-browser schedule.** The later PWA shell worker only caches static assets. Reminders may appear on the next visit rather than exactly at their configured time. OS/banner delivery itself depends on browser and device settings.
 
 SQLite creates the two additional notification tables non-destructively on startup. For Supabase, apply [009_notifications.sql](backend/migrations/009_notifications.sql) once after migrations 001–008; see [deployment instructions](backend/SUPABASE.md). No hosted database migration is applied automatically. Guest migration transfers alert preferences/history with their underlying records; reset/account deletion clears only that owner's data.
 
@@ -459,7 +459,7 @@ Manual verification (use a test guest or approved account):
 
 1. Apply migration 009 if using Supabase, restart FinTrk, and open **Profile → Alerts and reminders**. Change thresholds/windows/time, save, reload, and verify persistence. Disable an individual type and confirm other types remain enabled.
 2. Create a current ₹1,000 budget and save ₹800, then ₹150 of eligible expenses. Open the header bell: the 80% and then 90% alerts should appear once. Spend above ₹1,000 to see the separate exceeded alert. Refund/correct below a threshold: the alert should leave the active inbox and remain in history. Re-cross/reload: no duplicate row.
-3. Mark an alert read, unread, then dismiss it. Verify the bell count each time, reload and include history. Choose **View details** to verify the exact budget/goal/recurring section opens. For summary alerts, verify Insights selects the same dates shown in the alert.
+3. Verify each notification offers exactly View details and Mark as read. Mark it read and verify it immediately leaves the list and stays read after reload. Choose **View details** to verify the exact budget/goal/recurring section opens. For summary alerts, verify Insights selects the same dates shown in the alert.
 4. Create an upcoming recurring expense within the configured window. Synchronize a due occurrence, check its pending-draft alert, then skip/cancel/confirm it. Verify the pending alert resolves and no pending amount becomes actual income/expenditure without confirmation.
 5. Create a savings goal ending within the configured window; check its deadline alert. Add sufficient theoretical contributions, then a withdrawal. Verify completion/progress alerts follow saved allocations and never describe a verified bank balance.
 6. Save transactions in the previous calendar week/month, refresh, and verify the corresponding summaries. Enable a daily reminder with a time earlier than now and no original expense recorded today; open the bell. Save an expense today and verify the reminder resolves. Closing the browser will not schedule delivery.
@@ -605,3 +605,50 @@ Run `npm run evaluate:logging -- <label> --pace-ms=6500` and `npm run evaluate:a
 The [security audit](SECURITY_AUDIT_SPEC36.md) documents actual findings, preserved protections, fixes, verification and unresolved limits. This release adds an explicit browser security policy, consistent same-origin API checks, OTP/AI ingress throttles, disabled SDK request logging, bounded authenticated ciphertext, complete deletion/privacy disclosures, local cache locks and an automatic credential-leak regression test. It preserves existing owner-authorized repositories, confirmation/idempotency flows and application design.
 
 Apply backend migration **015 after 014** before deployment. `npm run audit:credentials --prefix backend` scans source, available builds and reachable Git text history without printing secrets. `npm audit --prefix backend`, `npm audit --prefix frontend`, root `npm audit`, and `npm audit --prefix shared` check all lockfiles. No new dependency was required. Provider policies and deployment-specific settings are different verification surfaces; no zero-retention or universal remote-erasure promise is made. Manual staging checks are listed in the audit.
+
+## SPEC 37 — final validation and release gate
+
+See [REGRESSION_REPORT.md](REGRESSION_REPORT.md) for the measured results and the checks still requiring physical hardware or hosted-provider access. No new product feature or visual redesign is included. Insights groups dense histories without repeatedly copying arrays or recalculating weekdays, and the initial verified session is reused while focus still revalidates authorization. No financial confirmation, owner isolation or offline conflict check was removed.
+
+Reproduce from the repository root after installing dependencies:
+
+```sh
+npm test --prefix backend -- --maxWorkers=2
+npm test --prefix frontend -- --maxWorkers=2
+npm run test:coverage --prefix frontend -- src/financialCalculations.test.ts --pool=threads
+npm run build
+npx playwright test
+node --experimental-transform-types scripts/measure-release.mjs
+npm run audit:credentials --prefix backend
+```
+
+Financial coverage measures the real shared calculation module and enforces 90% statements, branches, functions and lines. The full frontend suite runs separately: full-suite V8 coverage stalled on this Windows/Node environment, while the isolated financial coverage check completed. Backend tests include SQLite and actual PGlite execution of all PostgreSQL migrations and RLS; no real OTP messages or hosted-user deletion occur. Browser recording/provider fixtures are synthetic or mocked. Desktop PWA installation uses isolated Chromium/Chrome/Edge profiles; Android emulation does not establish installation on a physical phone.
+
+The performance script uses 100, 1,000 and 10,000 synthetic records in a temporary SQLite database, a credential-free production server and a fresh mobile-sized browser. It writes numeric measurements to ignored `output/spec37-performance.json`; it does not call Groq, confirm transactions, or benchmark the production Supabase database. Browser measurements block the service worker to separate rendering from precaching. Run on an otherwise idle machine for comparisons; timings are observations, not release guarantees.
+
+### Runtime environment reference
+
+Root `.env` configures Compose; `backend/.env` configures local `npm run dev`/`npm start`. Render uses its own runtime environment. Examples contain no credentials. Do not copy privileged keys into `VITE_` variables or build arguments.
+
+| Variables | Purpose and defaults |
+| --- | --- |
+| `PORT`, `HOST`, `DATABASE_PATH` | Standalone defaults: 3001, 127.0.0.1, fintrk.sqlite; Docker: 3000, 0.0.0.0, /app/data/fintrk.sqlite. Render supplies PORT. |
+| `TRUST_PROXY` | 0 for direct local HTTP; 1 only behind the reviewed Render HTTPS proxy. |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET` | All absent for SQLite, or all configured for cloud. Apply migrations 001–015 in order for this version. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend account administration and service-only quota ledger; never a frontend key. |
+| `GROQ_API_KEY`, `GROQ_INTERPRETATION_MODEL`, `GROQ_TRANSCRIPTION_MODEL` | Optional hosted AI; model defaults are in both environment examples. Manual entry works without them. |
+| `GROQ_INTERPRETATION_FALLBACK_MODEL`, `GROQ_TRANSCRIPTION_FALLBACK_MODEL` | Reviewed compatible fallbacks; `none` disables fallback. Reverify availability and the approved Free project before live evaluation. |
+| `AI_REQUESTS_PER_DAY`, `AI_TOKENS_PER_MINUTE`, `AI_TOKENS_PER_DAY` | Application ceilings: 100, 8000, 200000. Lower values are supported; higher values fail validation. |
+| `AI_USER_REQUESTS_PER_DAY`, `AI_EXPECTED_ACTIVE_USERS` | Adaptive sharing inputs: 20 and 5. These do not grant extra provider quota. |
+| `ASSISTANT_CONTEXT_TTL_SECONDS` | 300 by default; permitted range 30–1800. Process-local context, never persistent transcripts. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_TOKEN_ENCRYPTION_KEY`, `GOOGLE_TOKEN_ENCRYPTION_KEY_PREVIOUS` | Optional backend Sheets integration; see [SHEETS.md](backend/SHEETS.md). Absent Google configuration disables only Sheets. |
+
+Compose now forwards the documented AI limits/fallbacks and context lifetime; previously those root `.env` overrides were ignored. Its credential-free defaults remain unchanged.
+
+### Outstanding manual acceptance
+
+1. On a physical Android Chrome device, install the PWA, launch standalone, record and play back a real command, and test an offline restart after an online account load. Browser tests cannot substitute for this hardware check.
+2. With an approved test account and real microphone, review English, Hindi/Hinglish, Marathi, Gujarati and Bengali commands, multi-entry logging, queries, corrections and follow-ups. Cancel first; confirm only disposable records. Record actual failures. Historical synthetic Groq results are not a new human-speech validation.
+3. In a disposable approved Supabase account, verify OTP delivery, a second-device preference reload, isolation, offline retry and complete account deletion. Never delete the owner's real account for validation. User-owned downloads and spreadsheets remain outside FinTrk.
+4. Configure and test Google consent and an explicitly confirmed export with synthetic records. No Google keys were configured on the inspected Render service, so live Sheets delivery remains blocked.
+5. Review [the regression report](REGRESSION_REPORT.md) and give explicit manual release approval. SPEC 37 does not commit, push or deploy automatically.

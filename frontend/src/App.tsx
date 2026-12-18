@@ -16,7 +16,9 @@ export function ApplicationRoutes() {
   const authentication = useAuthentication()
   useEffect(() => {
     const refresh = () => { void refreshAuthentication() }
-    refresh(); window.addEventListener('focus',refresh)
+    // main.tsx verifies the session before rendering. Keep focus revalidation
+    // without repeating that completed request on the initial mount.
+    if(!authentication.initialized)refresh(); window.addEventListener('focus',refresh)
     return () => window.removeEventListener('focus',refresh)
   },[])
   return (
