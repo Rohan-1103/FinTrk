@@ -17,7 +17,8 @@
     "test": "vitest run",
     "evaluate:logging": "node --experimental-transform-types --env-file-if-exists=.env scripts/evaluate-logging.ts",
     "evaluate:audio": "node --experimental-transform-types --env-file-if-exists=.env scripts/evaluate-ai-audio.ts",
-    "evaluate:report": "node --experimental-transform-types scripts/report-ai.ts"
+    "evaluate:report": "node --experimental-transform-types scripts/report-ai.ts",
+    "audit:credentials": "node scripts/security-audit.mjs"
   },
   "dependencies": {
     "@fintrk/transactions": "file:../shared",

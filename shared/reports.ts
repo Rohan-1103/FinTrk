@@ -37,7 +37,7 @@ export function inrDecimal(amountPaise:number){
 }
 export function csvCell(value:string){
  // Quote every cell, and neutralize formula prefixes even behind invisible whitespace.
- const leading=value.replace(/^[\s\u0000-\u001f\u007f\u200b-\u200f\u2060\ufeff]+/u,'')
+ const leading=value.replace(/^[\s\p{Cc}\p{Cf}]+/u,'')
  const safe=/^[=+\-@]/u.test(leading)||/^[\t\r\n]/u.test(value)?`'${value}`:value
  return `"${safe.replaceAll('"','""')}"`
 }

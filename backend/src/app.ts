@@ -20,6 +20,8 @@ import { AssistantContexts } from './assistantContext.ts'
 import { createAuthRouter } from './authRoutes.ts'
 import {AIUsage} from './aiUsage.ts'
 import {createGuestRouter} from './guestSession.ts'
+import {securityHeaders,sameOriginAPI,RequestLimits} from './security.ts'
+import {createGoogleSheets} from './googleSheets.ts'
 
 export function createApp(config: ServerConfig = readConfig(), transcribe: TranscribeAudio = createGroqTranscriber(config), interpret: InterpretText = createGroqInterpreter(config), clock: () => Date = () => new Date(), database: Repository = createStorage(config, ':memory:'), authProvider?: AuthProvider, frontendDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),googleTransport:typeof fetch=fetch) {
   const application = express()
@@ -27,6 +29,13 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
   const usage=new AIUsage(database,config)
   application.disable('x-powered-by')
   if (config.TRUST_PROXY === '1') application.set('trust proxy', 1)
+  const limits=new RequestLimits(()=>clock().getTime())
+  application.use(securityHeaders)
+  application.use('/api',sameOriginAPI)
+  application.use('/api/assistant/interpret',limits.middleware('interpret-ip',120,60000))
+  application.use('/api/voice/transcribe',limits.middleware('speech-ip',30,60000))
+  const accountActionLimit=limits.middleware('auth-ip',120,600000)
+  application.use('/api/auth',(req,res,next)=>req.method==='GET'?next():accountActionLimit(req,res,next))
 
   application.get('/api/health', (_request, response) => {
     response.json({ status: 'ok' })
@@ -34,10 +43,11 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
   application.get('/api/assistant/status', (_request, response) => {
     response.set('Cache-Control', 'no-store').json({ configured: Boolean(config.GROQ_API_KEY) })
   })
-  const authentication = createAuthentication(config,database,authProvider,() => clock().getTime())
+  const google=createGoogleSheets(config,googleTransport,clock)
+  const authentication = createAuthentication(config,database,authProvider,() => clock().getTime(),{clearOwner:owner=>contexts.clearOwner(owner),prepareDeletion:(owner,repo)=>google.prepareDeletion(repo,owner)})
   application.use('/api/voice',authentication.guard,createGuestRouter(database,true),(_req,res,next)=>usage.run(res.locals.guest,next),createVoiceRouter(config, transcribe))
   application.use('/api/assistant', authentication.guard, createAssistantRouter(config, interpret, clock, database, contexts,usage))
-  application.use('/api/auth',createAuthRouter(authentication,database))
+  application.use('/api/auth',createAuthRouter(authentication,database,limits))
   application.use('/api/sheets',createSheetsRouter(config,database,authentication.guard,clock,googleTransport))
   application.use('/api/transactions',authentication.guard,createTransactionRouter(database, contexts))
   application.use('/api/reports',authentication.guard,createReportRouter(database,clock))
@@ -55,6 +65,8 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
     if (!request.accepts('html') || extname(request.path) || request.path.split('/').some(segment => segment.startsWith('.'))) { next(); return }
     response.sendFile('index.html', { root: frontendDirectory }, error => { if (error) next(error) })
   })
+  // Suppress Express's default stack/body logging for unhandled/static failures.
+  application.use(((error,_req,res,_next)=>{if(res.headersSent){res.end();return}res.status(503).json({error:'The requested resource is unavailable.'})}) as ErrorRequestHandler)
   return application
 }
 

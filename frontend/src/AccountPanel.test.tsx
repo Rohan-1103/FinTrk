@@ -1,11 +1,13 @@
 import { act,render,screen,within,waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach,expect,test } from 'vitest'
+import { beforeEach,expect,test,vi } from 'vitest'
 import { ApplicationRoutes } from './App'
 import { authenticationApi,authenticationRequest,transactionApi } from './test/transactionApi'
-import { refreshAuthentication } from './authentication'
+import { refreshAuthentication,sendDeletionCode,deleteAccount } from './authentication'
 import { saveTransaction,loadTransactions } from './transactionStorage'
+import {cacheAccountValue,cachedAccountValue,offlineAccount,restoreOfflineAccount} from './offlineStorage'
+import * as offlineStorage from './offlineStorage'
 
 beforeEach(async () => { authenticationApi.enabled = true; await refreshAuthentication() })
 function profile() { return render(<MemoryRouter initialEntries={['/profile']}><ApplicationRoutes /></MemoryRouter>) }
@@ -120,6 +122,7 @@ test('account deletion requires explicit acknowledgement and a fresh code, retai
   expect(authenticationApi.user).not.toBeNull()
   await user.click(screen.getByRole('button',{ name: 'Delete Account' }))
   dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByText(/exported spreadsheets and downloaded files remain outside FinTrk/)).toBeInTheDocument()
   await user.click(within(dialog).getByRole('checkbox'))
   expect(within(dialog).getByRole('button',{ name: 'Delete my account' })).toBeDisabled()
   await user.click(within(dialog).getByRole('button',{ name: 'Send deletion code' }))
@@ -133,6 +136,47 @@ test('account deletion requires explicit acknowledgement and a fresh code, retai
   expect(await screen.findByText(/Account deleted/)).toBeInTheDocument()
   expect(authenticationApi.user).toBeNull()
   expect(authenticationRequest.mock.calls.filter(([url,options]) => url.endsWith('/account') && options?.method === 'DELETE')).toHaveLength(2)
+})
+test('a confirmed session revocation locks the previous account cache and removes offline identity',async()=>{
+ const user=userEvent.setup();profile();await login(user)
+ const owner=offlineAccount()!.id
+ await cacheAccountValue('transactions',[record()],owner)
+ const normal=fetch
+ vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/auth/session')?Promise.resolve(new Response(JSON.stringify({error:'Session revoked'}),{status:401})):normal(input,init)))
+ await act(async()=>{await refreshAuthentication()})
+ expect(await screen.findByText(/session is no longer valid/)).toBeInTheDocument()
+ expect(offlineAccount()).toBeNull();expect(restoreOfflineAccount()).toBeNull()
+ await expect(cachedAccountValue('transactions',owner)).rejects.toThrow('Sign in online')
+})
+test('server deletion remains successful when local erasure fails, with a warning and a cache lock',async()=>{
+ const user=userEvent.setup();profile();await login(user)
+ const owner=offlineAccount()!.id;await cacheAccountValue('transactions',[record()],owner)
+ vi.spyOn(offlineStorage,'eraseOfflineAccount').mockRejectedValueOnce(new Error('Storage is temporarily unavailable'))
+ await act(async()=>{await sendDeletionCode();await deleteAccount('654321')})
+ expect(await screen.findByText(/Account deleted.*Local cleanup could not be confirmed/)).toBeInTheDocument()
+ expect(authenticationApi.user).toBeNull();expect(offlineAccount()).toBeNull()
+ await expect(cachedAccountValue('transactions',owner)).rejects.toThrow('Sign in online')
+})
+test('an obsolete session failure cannot undo a cross-tab identity change or prevent fresh verification',async()=>{
+ const user=userEvent.setup();profile();await login(user)
+ let complete:(response:Response)=>void=()=>{},calls=0
+ const normal=fetch
+ vi.stubGlobal('fetch',vi.fn((input:RequestInfo|URL,init?:RequestInit)=>{
+  if(!String(input).endsWith('/auth/session'))return normal(input,init)
+  calls++;return calls===1?new Promise<Response>(resolve=>{complete=resolve}):Promise.resolve(new Response(JSON.stringify({enabled:true,user:null,canMigrateGuest:false})))
+ }))
+ let pending:Promise<void>
+ await act(async()=>{pending=refreshAuthentication();await Promise.resolve()})
+ await waitFor(()=>expect(calls).toBe(1))
+ await act(async()=>{
+  localStorage.removeItem('fintrk.offline-account')
+  window.dispatchEvent(new StorageEvent('storage',{key:'fintrk.offline-account',newValue:null}))
+  complete(new Response(JSON.stringify({error:'Obsolete session'}),{status:401}))
+  await pending!
+ })
+ expect(await screen.findByLabelText('Account email')).toBeInTheDocument()
+ expect(screen.queryByText(/session is no longer valid/)).not.toBeInTheDocument()
+ expect(offlineAccount()).toBeNull();expect(calls).toBeGreaterThanOrEqual(2)
 })
 test('session verification failure does not silently show a signed-in account as a guest', async () => {
   const user = userEvent.setup(); profile(); await login(user)

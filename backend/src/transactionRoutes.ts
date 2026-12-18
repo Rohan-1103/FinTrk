@@ -23,7 +23,7 @@ export function createTransactionRouter(database: Repository, contexts?:Assistan
   router.get('/deleted', async (_req,res) => {res.json(await (res.locals.repository as Repository ?? database).listDeleted(res.locals.guest))})
   router.post('/:id/restore', async (req,res) => {
     const id=uuid.safeParse(req.params.id)
-    if(!id.success || req.body?.confirmation!=='RESTORE_TRANSACTION'){res.status(400).json({error:'Confirm restoration of a valid transaction.'});return}
+    if(!id.success || !z.object({confirmation:z.literal('RESTORE_TRANSACTION')}).strict().safeParse(req.body).success){res.status(400).json({error:'Confirm restoration of a valid transaction.'});return}
     res.json(await (res.locals.repository as Repository ?? database).restore(res.locals.guest,id.data))
   })
   router.post('/', async (req, res) => {

@@ -3,7 +3,7 @@ import type { Transaction } from './transactionModel'
 import { guestRequest, GuestRequestError } from './guestApi'
 
 type LocalAccount = { id:string; email:string }
-type AccountData = { id:string; deleted?:boolean; transactions?:Transaction[]; goals?:unknown; profile?:unknown; operations:OfflineOperation[]; failure?:string }
+type AccountData = { id:string; deleted?:boolean; locked?:boolean; transactions?:Transaction[]; goals?:unknown; profile?:unknown; operations:OfflineOperation[]; failure?:string }
 const identityKey='fintrk.offline-account'
 export const offlineChanged='fintrk:offline-changed'
 let account:LocalAccount|null=null
@@ -41,14 +41,16 @@ async function status(id:string){
 }
 export function setOfflineAccount(user:LocalAccount|null,persist=true){
   account=user;pending=0;failure=''
-  if(user){if(persist)localStorage.setItem(identityKey,JSON.stringify(user));void status(user.id).catch(error=>{failure=error.message;emit()})}
-  else if(persist)localStorage.removeItem(identityKey)
+  try{if(persist){if(user)localStorage.setItem(identityKey,JSON.stringify(user));else localStorage.removeItem(identityKey)}}catch{failure='Browser storage is unavailable. Local account cleanup could not be confirmed.'}
+  if(user)void status(user.id).catch(error=>{failure=error.message;emit()})
   emit()
 }
 export function restoreOfflineAccount():LocalAccount|null{
   try{const value=JSON.parse(localStorage.getItem(identityKey)??'null');if(value&&typeof value.id==='string'&&typeof value.email==='string')return value}catch{/* Invalid local identity is never a session. */}
   return null
 }
+export async function lockOfflineAccount(id:string,locked=true){await change(id,data=>{data.locked=locked})}
+function requireUnlocked(data:AccountData){if(data.locked)throw new Error('Sign in online to the original account before reopening this local cache. Pending changes are preserved.')}
 export async function eraseOfflineAccount(id:string,permanent=false){
   const db=await database()
   // A nonfinancial tombstone also prevents another tab's delayed response from
@@ -57,11 +59,11 @@ export async function eraseOfflineAccount(id:string,permanent=false){
 }
 export async function cacheAccountValue(key:'transactions'|'goals'|'profile',value:unknown,id=account?.id){
   if(!id)return
-  await change(id,data=>{if(key==='transactions')data.transactions=(value as Transaction[]).map(item=>transactionSchema.parse(item));else data[key]=key==='goals'?goalStateSchema.parse(value):profileSchema.parse(value)})
+  await change(id,data=>{requireUnlocked(data);if(key==='transactions')data.transactions=(value as Transaction[]).map(item=>transactionSchema.parse(item));else data[key]=key==='goals'?goalStateSchema.parse(value):profileSchema.parse(value)})
 }
 export async function cachedAccountValue(key:'transactions'|'goals'|'profile',id=account?.id):Promise<unknown>{
   if(!id)return undefined
-  return change(id,data=>key==='transactions'?project(data):data[key],false)
+  return change(id,data=>{requireUnlocked(data);return key==='transactions'?project(data):data[key]},false)
 }
 function project(data:AccountData){
   const records=new Map((data.transactions??[]).map(item=>[item.id,item]))
@@ -76,7 +78,7 @@ export async function enqueueOperation(input:OfflineOperation){
   const id=account?.id
   if(!id)throw new Error('Offline entry requires a previously verified account.')
   const op=offlineOperationSchema.parse(input)
-  const records=await change(id,data=>{data.operations.push(op);return project(data)})
+  const records=await change(id,data=>{requireUnlocked(data);data.operations.push(op);return project(data)})
   await status(id)
   if(account?.id!==id)throw new Error('Account changed. The operation is safely isolated under the original account.')
   if(navigator.onLine!==false)void synchronizeOffline()
@@ -92,7 +94,7 @@ export function synchronizeOffline():Promise<void>{
       const session=await guestRequest('/auth/session') as {user?:{id:string}}
       if(session.user?.id!==id)throw new Error('Sign in to the original account to sync. Pending changes are preserved.')
       while(account?.id===id&&navigator.onLine!==false){
-        const op=await change(id,data=>data.operations[0],false)
+        const op=await change(id,data=>{requireUnlocked(data);return data.operations[0]},false)
         if(!op)break
         const records=await guestRequest('/transactions/sync',{method:'POST',headers:{'X-FinTrk-Account':id},body:JSON.stringify(op)})
         if(!Array.isArray(records))throw new Error('Invalid synchronization response. Pending changes are preserved.')
@@ -111,7 +113,7 @@ export function synchronizeOffline():Promise<void>{
   })()
   return running
 }
-export async function pendingOperations(){return account?change(account.id,data=>data.operations.slice(),false):[]}
+export async function pendingOperations(){return account?change(account.id,data=>{requireUnlocked(data);return data.operations.slice()},false):[]}
 export async function discardPendingOperation(operationId:string,owner:string){
   if(account?.id!==owner)throw new Error('The active account changed. Nothing was discarded.')
   await change(owner,data=>{data.operations=data.operations.filter(op=>op.operationId!==operationId);data.failure=''})

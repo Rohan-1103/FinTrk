@@ -48,7 +48,8 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
       const stamp=conversationConfirmationSchema.parse(request.body.conversation)
       const repository:Repository=response.locals.repository??database!
       if(request.params.action==='select'){
-        const id=z.string().uuid().parse(request.body.goalId),previous=contexts.get(stamp.id,response.locals.guest)
+        const selected=z.object({goalId:z.string().uuid(),conversation:conversationConfirmationSchema}).strict().parse(request.body)
+        const id=selected.goalId,previous=contexts.get(stamp.id,response.locals.guest)
         if(previous.revision!==stamp.revision||!previous.state.plan?.candidates.some(item=>item.before?.id===id))throw new ContextFailure(409,'Select a plan from the latest response.')
         const intent=previous.state.plan.request
         entry=contexts.begin(stamp.id,response.locals.guest,stamp.revision)

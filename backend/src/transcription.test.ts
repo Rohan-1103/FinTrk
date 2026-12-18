@@ -23,7 +23,7 @@ test('sends configured multilingual model, auto-detects language and uses a boun
   const buffer = Buffer.alloc(16044)
   buffer.write('RIFF');buffer.writeUInt32LE(16036,4);buffer.write('WAVEfmt ',8);buffer.writeUInt32LE(16,16);buffer.writeUInt16LE(1,20);buffer.writeUInt16LE(1,22);buffer.writeUInt32LE(8000,24);buffer.writeUInt32LE(16000,28);buffer.writeUInt16LE(2,32);buffer.writeUInt16LE(16,34);buffer.write('data',36);buffer.writeUInt32LE(16000,40)
   await expect(transcribe(buffer, 'audio/wav', 'wav', signal)).resolves.toBe('चाय पर चालीस रुपये')
-  expect(mocks.options).toHaveBeenCalledWith({ apiKey: 'test-only-key', timeout: 30000, maxRetries: 0 })
+  expect(mocks.options).toHaveBeenCalledWith({ apiKey: 'test-only-key', timeout: 30000, maxRetries: 0, logLevel:'off' })
   expect(mocks.file).toHaveBeenCalledWith(buffer, 'recording.wav', { type: 'audio/wav' })
   expect(mocks.create).toHaveBeenCalledWith({ file: 'mock-file', model: 'whisper-large-v3', response_format: 'verbose_json', temperature: 0 }, { signal,timeout:12000 })
   expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('language')
@@ -34,6 +34,10 @@ test('missing credentials do not instantiate a Groq client', async () => {
   const transcribe = createGroqTranscriber(readConfig({}))
   expect(mocks.options).not.toHaveBeenCalled()
   await expect(transcribe(Buffer.alloc(0), 'audio/webm', 'webm', new AbortController().signal)).rejects.toThrow('not configured')
+})
+test('production adapters suppress SDK request logging even if GROQ_LOG requests debug output',()=>{
+ vi.stubEnv('GROQ_LOG','debug')
+ try{mocks.options.mockClear();createGroqTranscriber(readConfig({GROQ_API_KEY:'test-only-key'}));expect(mocks.options).toHaveBeenLastCalledWith(expect.objectContaining({logLevel:'off'}))}finally{vi.unstubAllEnvs()}
 })
 
 const recording=()=>readFileSync(new URL('../evaluation/spec35-audio/en-IN-clean.wav',import.meta.url))

@@ -13,7 +13,7 @@ export function createGuestDataRouter(database: Repository) {
   const router = createGuestRouter(database)
   router.get('/goals', async (_req,res) => { res.json(await (res.locals.repository as Repository ?? database).goalState(res.locals.guest)) })
   router.get('/goals/:id', async (req,res) => { res.json(await (res.locals.repository as Repository ?? database).getGoal(res.locals.guest,idSchema.parse(req.params.id))) })
-  router.post('/goals', async (req,res) => { res.status(201).json(await (res.locals.repository as Repository ?? database).createGoal(res.locals.guest,goalSchema.parse(req.body))) })
+  router.post('/goals', async (req,res) => { res.status(201).json(await (res.locals.repository as Repository ?? database).createGoal(res.locals.guest,goalSchema.strict().parse(req.body))) })
   router.patch('/goals/:id', async (req,res) => { res.json(await (res.locals.repository as Repository ?? database).updateGoal(res.locals.guest,idSchema.parse(req.params.id),goalPatch.parse(req.body))) })
   router.post('/goals/:id/renew',async(req,res)=>{
     const input=z.object({confirmation:z.literal('RENEW_BUDGET'),requestId:idSchema}).strict().parse(req.body)
@@ -26,7 +26,7 @@ export function createGuestDataRouter(database: Repository) {
   })
   router.post('/goals/:id/contributions', async (req,res) => {
     const id = idSchema.parse(req.params.id)
-    const contribution = contributionSchema.parse(req.body)
+    const contribution = contributionSchema.strict().parse(req.body)
     if (contribution.goalId !== id) { res.status(400).json({ error: 'Contribution goal ID must match the route.' }); return }
     res.status(201).json(await (res.locals.repository as Repository ?? database).contribute(res.locals.guest,contribution))
   })

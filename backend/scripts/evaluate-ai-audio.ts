@@ -14,7 +14,7 @@ import type {Profile} from '@fintrk/transactions'
 const config=readConfig(),label=process.argv[2]??'actual'
 if(!/^[a-z0-9-]+$/.test(label)||!config.GROQ_API_KEY)throw new Error('Use a safe report label and the approved Free project key.')
 const root=new URL('../evaluation/spec35-audio/',import.meta.url),manifest=JSON.parse(await readFile(new URL('manifest.json',root),'utf8'))
-const client=new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0}),current=createGroqTranscriber(config)
+const client=new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0,logLevel:'off'}),current=createGroqTranscriber(config)
 const db=openDatabase(':memory:'),usage=new AIUsage(db,config),results:object[]=[]
 const codes:Record<string,string>={English:'en',Hindi:'hi',Marathi:'mr',Gujarati:'gu',Bengali:'bn'}
 let lastStart=0

@@ -1,5 +1,5 @@
 import {afterEach,expect,test,vi} from 'vitest'
-import {cacheAccountValue,cachedAccountValue,discardPendingOperation,enqueueOperation,eraseOfflineAccount,offlineStatus,pendingOperations,restoreOfflineAccount,setOfflineAccount,synchronizeOffline} from './offlineStorage'
+import {cacheAccountValue,cachedAccountValue,discardPendingOperation,enqueueOperation,eraseOfflineAccount,lockOfflineAccount,offlineStatus,pendingOperations,restoreOfflineAccount,setOfflineAccount,synchronizeOffline} from './offlineStorage'
 import {guestRequest} from './guestApi'
 import {saveTransaction,deleteTransaction,refreshTransactions,invalidateTransactions,loadTransactions} from './transactionStorage'
 import {localFinancialCommand} from './localCommands'
@@ -9,6 +9,20 @@ const user=()=>({id:crypto.randomUUID(),email:'rohangoswami1134@gmail.com'})
 const record=():Transaction=>({id:crypto.randomUUID(),type:'expense',amountPaise:12500,description:'Offline lunch',category:'Food & Drink',paymentMethod:'UPI',dateTime:'2026-12-12T12:00:00.000Z',source:'manual'})
 const connection=(online:boolean)=>vi.spyOn(navigator,'onLine','get').mockReturnValue(online)
 afterEach(()=>{setOfflineAccount(null);vi.restoreAllMocks()})
+
+test('logout lock hides cached financial data and pending operations until verified online sign-in unlocks them',async()=>{
+ const identity=user(),item=record();setOfflineAccount(identity);connection(false)
+ await cacheAccountValue('transactions',[]);await enqueueOperation({operationId:crypto.randomUUID(),kind:'create',transaction:item})
+ await lockOfflineAccount(identity.id);setOfflineAccount(null)
+ // A stale local account selector alone cannot reopen a signed-out cache.
+ setOfflineAccount(identity)
+ await expect(cachedAccountValue('transactions')).rejects.toThrow('Sign in online')
+ await expect(pendingOperations()).rejects.toThrow('Sign in online')
+ await expect(cacheAccountValue('transactions',[item],identity.id)).rejects.toThrow('Sign in online')
+ await expect(enqueueOperation({operationId:crypto.randomUUID(),kind:'create',transaction:record()})).rejects.toThrow('Sign in online')
+ await lockOfflineAccount(identity.id,false)
+ expect(await pendingOperations()).toHaveLength(1);expect(await cachedAccountValue('transactions')).toEqual([item])
+})
 
 test('offline create, edit and delete are durable before returning and recover after losing memory',async()=>{
  const identity=user(),item=record();setOfflineAccount(identity);connection(false)

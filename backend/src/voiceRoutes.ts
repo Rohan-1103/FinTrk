@@ -42,11 +42,20 @@ export function createVoiceRouter(config: ServerConfig, transcribe: TranscribeAu
     }
     active++
     const controller = new AbortController()
-    const disconnected = () => { if (!response.writableEnded) controller.abort() }
-    response.on('close', disconnected)
+    let cleaned=false
+    const cleanup=()=>{
+      if(cleaned)return;cleaned=true;clearTimeout(timer)
+      request.file?.buffer?.fill(0)
+      if(request.file)request.file.buffer=Buffer.alloc(0)
+      delete request.file
+      response.off('close',disconnected);active--
+    }
+    const disconnected=()=>{if(!response.writableEnded){controller.abort();request.destroy();cleanup()}}
+    const timer=setTimeout(()=>{controller.abort();if(!response.destroyed&&!response.writableEnded)response.status(504).json({error:'Recording upload or transcription timed out. Record again or type your command.'});request.destroy();cleanup()},30000)
+    response.on('close',disconnected)
     upload(request, response, async error => {
-      let timer: ReturnType<typeof setTimeout> | undefined
       try {
+        if(response.writableEnded||response.destroyed||controller.signal.aborted)return
         if (error) {
           const tooLarge = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE'
           const unsupported = error instanceof Error && error.message === 'UNSUPPORTED_AUDIO'
@@ -65,12 +74,11 @@ export function createVoiceRouter(config: ServerConfig, transcribe: TranscribeAu
           return
         }
         if (controller.signal.aborted) return
-        timer = setTimeout(() => controller.abort(), 30_000)
         const hint=request.get('X-FinTrk-Voice-Language')
         if(hint&&!voiceLanguages.includes(hint as typeof voiceLanguages[number])){response.status(400).json({error:'Choose a supported voice language.'});return}
         const text = (await (hint&&hint!=='Automatic'?transcribe(file.buffer,mimeType,extension,controller.signal,hint as typeof voiceLanguages[number]):transcribe(file.buffer, mimeType, extension, controller.signal))).trim()
         if (controller.signal.aborted) {
-          if (!response.destroyed) response.status(504).json({ error: 'Transcription timed out. Please record again or type your command.' })
+          if (!response.destroyed&&!response.writableEnded) response.status(504).json({ error: 'Transcription timed out. Please record again or type your command.' })
           return
         }
         if (!text) {
@@ -80,14 +88,9 @@ export function createVoiceRouter(config: ServerConfig, transcribe: TranscribeAu
         response.json({ text })
       } catch(error) {
         if(error instanceof InvalidRecording){if(!response.destroyed)response.status(422).json({error:error.message});return}
-        if (!response.destroyed) response.status(error instanceof AIUnavailable||((error as {status?:number})?.status===429)?429:controller.signal.aborted ? 504 : 502).json({ error: error instanceof AIUnavailable?error.message:controller.signal.aborted ? 'Transcription timed out. Please record again or type your command.' : 'The speech provider could not transcribe this recording. Please try again with a recording under two minutes or type your command. Manual entry and supported local commands remain available.' })
+        if (!response.destroyed&&!response.writableEnded) response.status(error instanceof AIUnavailable||((error as {status?:number})?.status===429)?429:controller.signal.aborted ? 504 : 502).json({ error: error instanceof AIUnavailable?error.message:controller.signal.aborted ? 'Transcription timed out. Please record again or type your command.' : 'The speech provider could not transcribe this recording. Please try again with a recording under two minutes or type your command. Manual entry and supported local commands remain available.' })
       } finally {
-        clearTimeout(timer)
-        request.file?.buffer?.fill(0)
-        if (request.file) request.file.buffer = Buffer.alloc(0)
-        delete request.file
-        response.off('close', disconnected)
-        active--
+        cleanup()
       }
     })
   })

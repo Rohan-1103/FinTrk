@@ -24,6 +24,7 @@ export class AssistantContexts {
   private clock:()=>number
   constructor(ttlSeconds=300,clock:()=>number=Date.now){this.ttlSeconds=ttlSeconds;this.clock=clock}
   private remove(entry:ConversationEntry){clearTimeout(entry.timer);this.entries.delete(entry.id)}
+  clearOwner(owner:string){for(const entry of this.entries.values())if(entry.owner===owner){entry.state=emptyState();delete entry.confirmed;this.remove(entry)}}
   private schedule(entry:ConversationEntry){
     clearTimeout(entry.timer)
     entry.timer=setTimeout(()=>{ if(entry.expiresAt<=this.clock())this.remove(entry);else this.schedule(entry) },Math.max(1,entry.expiresAt-this.clock()))

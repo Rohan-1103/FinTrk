@@ -1,7 +1,7 @@
-import { offlineAccount, setOfflineAccount, restoreOfflineAccount, eraseOfflineAccount, synchronizeOffline } from './offlineStorage'
+import { offlineAccount, setOfflineAccount, restoreOfflineAccount, eraseOfflineAccount, lockOfflineAccount, synchronizeOffline } from './offlineStorage'
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import { guestRequest } from './guestApi'
+import { guestRequest,GuestRequestError } from './guestApi'
 import { invalidateTransactions } from './transactionStorage'
 import { invalidateGoals } from './goalStorage'
 import { invalidatePreferences, refreshPreferences, forgetAccountAppearance } from './preferences'
@@ -32,13 +32,17 @@ export function refreshAuthentication() {
     if(identity!==identityGeneration)return
     const next = sessionSchema.parse(data)
     const changed = state.user?.id !== next.user?.id || Boolean(state.error)
+    if(next.user)await lockOfflineAccount(next.user.id,false).catch(()=>undefined)
+    if(identity!==identityGeneration)return
     setOfflineAccount(next.user)
     if (changed) clearData()
     if(changed||!state.initialized)await refreshPreferences().catch(()=>undefined)
     if(identity!==identityGeneration)return
     state = { ...state,...next,initialized: true,notice: next.enabled !== state.enabled ? '' : state.notice,error: '',epoch: state.epoch+(changed ? 1 : 0) }; emit()
     if(next.user)void synchronizeOffline()
-  }).catch(() => {
+  }).catch(async error => {
+    if(identity!==identityGeneration)return
+    if(error instanceof GuestRequestError&&error.status===401){const owner=offlineAccount()?.id;identityGeneration++;setOfflineAccount(null);clearData();if(owner)await lockOfflineAccount(owner).catch(()=>undefined);state={...state,user:null,initialized:true,error:'Your session is no longer valid. Sign in online to reopen local records.',epoch:state.epoch+1};emit();return}
     if(navigator.onLine===false){
       const user=state.user??restoreOfflineAccount()
       if(user){setOfflineAccount(user);state={...state,user,enabled:true,initialized:true,error:'',notice:'Offline: using the local account copy. Sign-in will be verified before synchronization.'};emit();return}
@@ -48,8 +52,10 @@ export function refreshAuthentication() {
   }).finally(() => { refreshing = null })
   return refreshing
 }
-async function changedIdentity(notice: string,user: z.infer<typeof userSchema> | null = state.user) {
+async function changedIdentity(notice: string,user: z.infer<typeof userSchema> | null = state.user,previousErased=false) {
+  const previous=offlineAccount()?.id
   identityGeneration++;setOfflineAccount(user); clearData(); state = { ...state,user,initialized:false,error: '',notice,epoch: state.epoch+1 }; emit()
+  if(!previousErased&&previous&&previous!==user?.id)try{await lockOfflineAccount(previous)}catch{state={...state,notice:notice+' Local cache isolation could not be confirmed; clear this site’s storage on shared devices.'};emit()}
   // Let an obsolete session check finish before starting the new owner's check.
   if(refreshing)await refreshing
   await refreshAuthentication()
@@ -58,11 +64,11 @@ export async function sendSignInCode(email: string) {
   z.object({ sent: z.literal(true) }).parse(await guestRequest('/auth/code',{ method: 'POST',body: JSON.stringify({ email }) }))
 }
 export async function verifySignInCode(email: string,code: string) {
-  const result = z.object({ user: userSchema }).parse(await guestRequest('/auth/verify',{ method: 'POST',body: JSON.stringify({ email,code }) }))
+  const result = z.object({ user: userSchema }).parse(await guestRequest('/auth/verify',{ method: 'POST',body: JSON.stringify({ email,code }) },45000))
   await changedIdentity('Signed in. Guest data stays separate until you explicitly migrate it.',result.user)
 }
 export async function signOut() {
-  const result = z.object({ signedOut: z.literal(true),revoked: z.boolean() }).parse(await guestRequest('/auth/sign-out',{ method: 'POST',body: '{}' }))
+  const result = z.object({ signedOut: z.literal(true),revoked: z.boolean() }).parse(await guestRequest('/auth/sign-out',{ method: 'POST',body: '{}' },45000))
   await changedIdentity(result.revoked ? 'Signed out. Guest access remains available.' : 'Signed out on this browser. Provider session revocation could not be confirmed.',null)
 }
 export async function migrateGuestData() {
@@ -70,13 +76,14 @@ export async function migrateGuestData() {
   await changedIdentity('Guest data migrated to your account without duplicate records.')
 }
 export async function sendDeletionCode() {
-  z.object({ sent: z.literal(true) }).parse(await guestRequest('/auth/delete-code',{ method: 'POST',body: '{}' }))
+  z.object({ sent: z.literal(true) }).parse(await guestRequest('/auth/delete-code',{ method: 'POST',body: '{}' },45000))
 }
 export async function deleteAccount(code: string) {
   const deletedUserId=offlineAccount()?.id
-  z.object({ deleted: z.literal(true) }).parse(await guestRequest('/auth/account',{ method: 'DELETE',body: JSON.stringify({ confirmation: 'DELETE_ACCOUNT',code }) }))
-  try {if(deletedUserId){try{forgetAccountAppearance(deletedUserId)}catch{/* Browser storage may be blocked; still erase IndexedDB. */}await eraseOfflineAccount(deletedUserId,true)}}
-  finally {await changedIdentity('Account deleted. You can continue using FinTrk as a guest.',null)}
+  const result=z.object({deleted:z.literal(true),warning:z.string().optional()}).parse(await guestRequest('/auth/account',{method:'DELETE',body:JSON.stringify({confirmation:'DELETE_ACCOUNT',code})},90000))
+  let cleared=true,cacheErased=!deletedUserId
+  if(deletedUserId){try{forgetAccountAppearance(deletedUserId)}catch{cleared=false}try{await eraseOfflineAccount(deletedUserId,true);cacheErased=true}catch{cleared=false}}
+  await changedIdentity('Account deleted. Exported spreadsheets and downloaded files remain outside FinTrk.'+(result.warning?' '+result.warning:'')+(cleared?'':' Local cleanup could not be confirmed. Clear this site’s storage on this device.'),null,cacheErased)
 }
 
 // A logout/account switch in another tab must immediately hide the previous
@@ -87,5 +94,5 @@ window.addEventListener('storage',event=>{
   if(selected?.id===state.user?.id)return
   identityGeneration++;setOfflineAccount(null,false);clearData()
   state={...state,user:null,initialized:false,error:'',notice:'Account changed in another tab. Verify your session to continue.',epoch:state.epoch+1};emit()
-  if(navigator.onLine!==false)void refreshAuthentication()
+  if(navigator.onLine!==false){if(refreshing)void refreshing.finally(()=>refreshAuthentication());else void refreshAuthentication()}
 })

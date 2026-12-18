@@ -25,11 +25,11 @@ async function reply<T>(request:Promise<T>&{withResponse?:()=>Promise<{data:T;re
  return {data:await request}
 }
 export function createGroqLanguageProvider(config:ServerConfig):LanguageModelProvider{
- const client=config.GROQ_API_KEY?new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0}):null
+ const client=config.GROQ_API_KEY?new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0,logLevel:'off'}):null
  return {async complete(request,signal){if(!client)throw new Error('Interpreter not configured');return reply(client.chat.completions.create(request,{signal,timeout:12000}))}}
 }
 export function createGroqSpeechProvider(config:ServerConfig):SpeechRecognitionProvider{
- const client=config.GROQ_API_KEY?new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0}):null
+ const client=config.GROQ_API_KEY?new Groq({apiKey:config.GROQ_API_KEY,timeout:30000,maxRetries:0,logLevel:'off'}):null
  return {async transcribe(request,signal){if(!client)throw new Error('Transcription is not configured');return reply(client.audio.transcriptions.create(request,{signal,timeout:12000}))}}
 }
 export function transientProviderFailure(error:unknown){const status=(error as {status?:number})?.status;return status===404||status===408||status===500||status===502||status===503||status===504||(error as Error)?.name==='APIConnectionError'||(error as Error)?.name==='APIConnectionTimeoutError'}

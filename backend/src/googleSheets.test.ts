@@ -172,3 +172,18 @@ test('trashed workbooks block exports until restored or a replacement is explici
  const f=fixture();await f.authorize();const batches=()=>f.calls.filter(call=>call.url.includes(':batchUpdate')).length,before=batches();f.flags.trashed=true;await expect(f.service.update(f.db,owner,'workbook_1')).rejects.toMatchObject({status:409});expect(batches()).toBe(before);expect((await f.service.status(f.db,owner)).missing).toBe(true)
  f.flags.trashed=false;await f.service.update(f.db,owner,'workbook_1');expect((await f.service.status(f.db,owner)).missing).toBe(false);expect(f.files.size).toBe(1)
 })
+
+
+test('SPEC 36 account deletion captures revocation separately and never deletes the exported workbook',async()=>{
+ const f=fixture();await f.authorize()
+ const count=f.calls.length,cleanup=await f.service.prepareDeletion(f.db,owner)
+ expect(f.calls).toHaveLength(count)
+ expect(await cleanup()).toBe(true)
+ expect(f.calls.at(-1)?.url).toBe('https://oauth2.googleapis.com/revoke')
+ expect(f.files.size).toBe(1)
+ expect(f.calls.some(call=>call.body?.requests?.some((value:any)=>value.deleteSheet))).toBe(false)
+ const failing=createGoogleSheets(f.cfg,async()=>{throw new Error('provider is unavailable')},f.now)
+ const uncertain=await failing.prepareDeletion(f.db,owner)
+ expect(await uncertain()).toBe(false)
+ expect(f.files.size).toBe(1)
+})

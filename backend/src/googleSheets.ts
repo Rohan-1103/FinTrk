@@ -15,7 +15,7 @@ export const sheetsFlowSchema=z.object({owner:z.string(),userId:z.string().uuid(
 export function sheetsVault(config:ServerConfig){
  const readKey=(value?:string)=>{if(!value||!/^[A-Za-z0-9+/]{43}=$/.test(value))return null;const key=Buffer.from(value,'base64');return key.length===32?key:null}
  const current=readKey(config.GOOGLE_TOKEN_ENCRYPTION_KEY),previous=readKey(config.GOOGLE_TOKEN_ENCRYPTION_KEY_PREVIOUS)
- return {valid:!!current,seal(value:unknown,owner:string){if(!current)throw new SheetsError(503,'Google Sheets encryption is not configured.');const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',current,iv);cipher.setAAD(Buffer.from(`fintrk-sheets-v1:${owner}`));return 'v1.'+Buffer.concat([iv,cipher.update(JSON.stringify(value),'utf8'),cipher.final(),cipher.getAuthTag()]).toString('base64url')},open(value:string,owner:string):unknown{for(const key of [current,previous]){if(!key)continue;try{if(!value.startsWith('v1.'))throw new Error();const bytes=Buffer.from(value.slice(3),'base64url'),decipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12));decipher.setAAD(Buffer.from(`fintrk-sheets-v1:${owner}`));decipher.setAuthTag(bytes.subarray(-16));return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(12,-16)),decipher.final()]).toString('utf8'))}catch{/* Try only the configured rotation key, never plaintext. */}}throw new SheetsError(503,'Google Sheets encrypted settings could not be read. Restore the server encryption key before reconnecting.')}}
+ return {valid:!!current,seal(value:unknown,owner:string){if(!current)throw new SheetsError(503,'Google Sheets encryption is not configured.');const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',current,iv);cipher.setAAD(Buffer.from(`fintrk-sheets-v1:${owner}`));return 'v1.'+Buffer.concat([iv,cipher.update(JSON.stringify(value),'utf8'),cipher.final(),cipher.getAuthTag()]).toString('base64url')},open(value:string,owner:string):unknown{for(const key of [current,previous]){if(!key)continue;try{if(!value.startsWith('v1.'))throw new Error();if(value.length>2000000||!/^[A-Za-z0-9_-]+$/.test(value.slice(3)))throw new Error();const bytes=Buffer.from(value.slice(3),'base64url');if(bytes.length<29)throw new Error();const decipher=createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12),{authTagLength:16});decipher.setAAD(Buffer.from(`fintrk-sheets-v1:${owner}`));decipher.setAuthTag(bytes.subarray(-16));return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(12,-16)),decipher.final()]).toString('utf8'))}catch{/* Try only the configured rotation key, never plaintext. */}}throw new SheetsError(503,'Google Sheets encrypted settings could not be read. Restore the server encryption key before reconnecting.')}}
 }
 export function createGoogleSheets(config:ServerConfig,transport:typeof fetch=fetch,clock:()=>Date=()=>new Date()){
  const vault=sheetsVault(config)
@@ -86,6 +86,14 @@ export function createGoogleSheets(config:ServerConfig,transport:typeof fetch=fe
  }
  return {
   configured,vault,
+  async prepareDeletion(repo:Repository,owner:string):Promise<()=>Promise<boolean>>{
+   // Capture only the encrypted grant's refresh token before the database cascade.
+   // Revocation happens after successful account deletion; no workbook is deleted.
+   const stored=await repo.getSheetsData(owner)
+   if(!stored)return async()=>true
+   const token=decode(stored,owner).tokens?.refresh
+   return async()=>{if(!token)return true;try{const response=await transport('https://oauth2.googleapis.com/revoke',{method:'POST',body:new URLSearchParams({token}),redirect:'error',signal:AbortSignal.timeout(5000)});return response.ok}catch{return false}}
+  },
   async status(repo:Repository,owner:string|null){return view(configured&&owner?decode(await repo.getSheetsData(owner),owner):empty(),!!owner)},
   connect:(repo:Repository,owner:string,userId:string)=>locked(repo,owner,async(state,save)=>{const flow={owner,userId,nonce:randomBytes(32).toString('base64url'),verifier:randomBytes(32).toString('base64url'),expires:now()+600000};state.oauthNonce=hash(flow.nonce);state.oauthExpires=flow.expires;await save();const query=new URLSearchParams({client_id:config.GOOGLE_CLIENT_ID!,redirect_uri:config.GOOGLE_REDIRECT_URI!,response_type:'code',scope:`openid email ${sheetsScope}`,access_type:'offline',prompt:'consent select_account',include_granted_scopes:'false',state:flow.nonce,code_challenge: createHash('sha256').update(flow.verifier).digest('base64url'),code_challenge_method:'S256'});return {flow,url:`https://accounts.google.com/o/oauth2/v2/auth?${query}`}}),
   finish:(repo:Repository,owner:string,userId:string,input:unknown)=>locked(repo,owner,async(state,save)=>{

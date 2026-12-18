@@ -22,4 +22,5 @@ backend/skills-lock.json
 .cache
 test-results
 playwright-report
+output
 e2e

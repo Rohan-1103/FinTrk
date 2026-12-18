@@ -4,6 +4,7 @@ import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { MAX_AUDIO_BYTES, MAX_CONCURRENT_TRANSCRIPTIONS } from './voiceRoutes.ts'
 import type { TranscribeAudio } from './transcription.ts'
+import {request as httpRequest} from 'node:http'
 
 const config = readConfig({ GROQ_API_KEY: 'test-only-key' })
 const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20)])
@@ -123,4 +124,19 @@ test('provider timeout aborts processing and clears its in-memory audio', async 
     expect(transcribe.mock.calls[0][3].aborted).toBe(true)
     expect(transcribe.mock.calls[0][0].every(byte => byte === 0)).toBe(true)
   } finally { timeout.mockRestore() }
+})
+test('aborted partial multipart uploads release slots before another valid recording',async()=>{
+ const transcribe=vi.fn<TranscribeAudio>().mockResolvedValue('next recording'),server=createApp(config,transcribe).listen(0,'127.0.0.1')
+ await new Promise<void>(resolve=>server.once('listening',resolve))
+ const address=server.address() as {port:number}
+ try{
+  for(let i=0;i<MAX_CONCURRENT_TRANSCRIPTIONS+1;i++)await new Promise<void>(resolve=>{
+   const upload=httpRequest({hostname:'127.0.0.1',port:address.port,path:'/api/voice/transcribe',method:'POST',headers:{'Content-Type':'multipart/form-data; boundary=security-fixture','Content-Length':'99999'}})
+   upload.on('error',()=>{});upload.on('close',resolve)
+   upload.write('--security-fixture\r\nContent-Disposition: form-data; name="audio"; filename="partial.webm"\r\nContent-Type: audio/webm\r\n\r\n')
+   setTimeout(()=>upload.destroy(),30)
+  })
+  await request(server).post('/api/voice/transcribe').attach('audio',webm,{filename:'recording.webm',contentType:'audio/webm'}).expect(200)
+  expect(transcribe).toHaveBeenCalledTimes(1)
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()))}
 })

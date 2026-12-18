@@ -63,7 +63,7 @@ export function createAuthProvider(config: ServerConfig,transport: typeof fetch 
 const cookie = 'fintrk_account'
 const challengeCookie = 'fintrk_delete_challenge'
 const tokensSchema = z.object({ access_token: z.string().min(1),refresh_token: z.string().min(1),userId: z.string().uuid(),expires: z.number() })
-export function createAuthentication(config: ServerConfig,database: Repository,provider?: AuthProvider,clock: () => number = Date.now) {
+export function createAuthentication(config: ServerConfig,database: Repository,provider?: AuthProvider,clock: () => number = Date.now,lifecycle?:{clearOwner:(owner:string)=>void;prepareDeletion:(owner:string,repo:Repository)=>Promise<()=>Promise<boolean>>}) {
   const enabled = config.authEnabled
   const api = provider ?? (enabled ? createAuthProvider(config) : undefined)
   const key = createHash('sha256').update(`fintrk-auth-cookies:${config.SUPABASE_JWT_SECRET ?? ''}`).digest()
@@ -74,7 +74,10 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
   }
   function unseal(value: string) {
     try {
-      const bytes = Buffer.from(value,'base64url'),decipher = createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12))
+      if(value.length>3800||!/^[A-Za-z0-9_-]+$/.test(value))throw new Error()
+      const bytes = Buffer.from(value,'base64url')
+      if(bytes.length<29)throw new Error()
+      const decipher = createDecipheriv('aes-256-gcm',key,bytes.subarray(0,12),{authTagLength:16})
       decipher.setAuthTag(bytes.subarray(-16))
       return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(12,-16)),decipher.final()]).toString()) as unknown
     } catch { throw new AuthFailure(401,'The session could not be verified. Sign out to continue as a guest.') }
@@ -85,7 +88,7 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
     if (value.length > 3800) throw new AuthFailure(503,'The authentication session is too large for secure browser storage.')
     res.cookie(cookie,value,{ ...cookieOptions(req),maxAge: 30*24*60*60*1000 })
   }
-  function clear(req: Request,res: Response) { res.clearCookie(cookie,cookieOptions(req)); res.clearCookie(challengeCookie,cookieOptions(req)) }
+  function clear(req: Request,res: Response) { res.clearCookie(cookie,cookieOptions(req)); res.clearCookie(challengeCookie,cookieOptions(req));res.clearCookie('fintrk_sheets_flow',{...cookieOptions(req),sameSite:'lax',path:'/api/sheets'}) }
   function claims(token: string) {
     try { return z.object({ exp: z.number(),session_id: z.string().uuid() }).parse(JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString())) }
     catch { throw new AuthFailure(401,'Invalid authentication session.') }
@@ -129,7 +132,7 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
     },
     async signOut(req: Request,res: Response) {
       let revoked = true
-      try { const current = await session(req,res); if (current) await api!.signOut(current.tokens.access_token) } catch { revoked = false }
+      try { const current = await session(req,res); if (current){lifecycle?.clearOwner(accountOwner(current.user.id));await api!.signOut(current.tokens.access_token)} } catch { revoked = false }
       clear(req,res)
       return revoked
     },
@@ -160,8 +163,12 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
       if (!proof.success || proof.data.userId !== current.user.id || proof.data.sessionId !== current.sessionId || proof.data.expires < clock()) throw new AuthFailure(401,'The deletion code request expired. Request a new code.')
       const fresh = await api!.verifyCode(current.user.email,code),verified = await api!.getUser(fresh.access_token)
       if (verified.id !== current.user.id || verified.email.toLowerCase() !== current.user.email.toLowerCase() || !(await api!.active(fresh.access_token))) throw new AuthFailure(401,'Account verification failed. Nothing was deleted.')
+      const owner=accountOwner(current.user.id)
+      const cleanup=await lifecycle?.prepareDeletion(owner,database.forAccount!(current.user.id,current.tokens.access_token)).catch(()=>async()=>false)
       await api!.deleteUser(current.user.id)
+      lifecycle?.clearOwner(owner)
       clear(req,res)
+      if(cleanup&&!await cleanup())return 'Account deleted. Google access revocation could not be confirmed. Remove FinTrk access in your Google Account settings. Exported spreadsheets and downloaded files remain outside FinTrk.'
     },
   }
 }

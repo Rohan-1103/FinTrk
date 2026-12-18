@@ -99,8 +99,8 @@ test('shows currency, real AI configuration and privacy information without requ
   expect(screen.getByText(/Blocked — change permission/)).toBeInTheDocument()
   expect(requestMicrophone).not.toHaveBeenCalled()
   expect(screen.getByText(/Indian Rupee/)).toBeInTheDocument()
-  expect(screen.getByText(/does not persist raw recordings or transcripts/)).toBeInTheDocument()
-  expect(screen.getByText(/external AI provider Groq processes/)).toBeInTheDocument()
+  expect(screen.getByText(/does not persist or log production recordings or transcripts/)).toBeInTheDocument()
+  expect(screen.getByText(/sent to Groq/)).toBeInTheDocument()
 })
 
 test('permission inspection failures offer browser settings and clean up permission listeners', async () => {

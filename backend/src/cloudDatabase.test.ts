@@ -16,6 +16,7 @@ import {type RecurringRule} from '@fintrk/transactions/recurring'
 
 const config = readConfig({ SUPABASE_URL: 'https://sql-test.supabase.co',SUPABASE_ANON_KEY: 'sb_publishable_fintrk_sql_test',SUPABASE_JWT_SECRET: 'sql-test-secret-not-a-live-supabase-project-key' })
 const pg = new PGlite()
+let legacyUsageAfterMigration:{events:{owner:string;requestId?:string;tokens:number}[]}
 const guestA = 'a'.repeat(64),guestB = 'b'.repeat(64)
 const migrationOwner='c'.repeat(64),migrationRecord={id:randomUUID(),type:'expense',amountPaise:4001,description:'Pre SPEC 24',category:'Food & Drink',paymentMethod:'Cash',dateTime:'2026-11-29T12:00:00.000Z',source:'manual'}
 const legacyBudget={id:randomUUID(),name:'Legacy spending limit',type:'spending',targetPaise:100000,period:'monthly',startDate:'2026-01-01',endDate:'2026-01-31',category:null}
@@ -42,6 +43,10 @@ beforeAll(async () => {
   await pg.exec(readFileSync(new URL('../migrations/011_offline_sync.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/012_preferences_and_recurring_backfill.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/013_personalization.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/014_ai_usage.sql',import.meta.url),'utf8'))
+  await pg.query('update fintrk.ai_usage set state=$1::jsonb',[JSON.stringify({events:[{id:randomUUID(),requestId:randomUUID(),owner:'f'.repeat(64),kind:'llm',model:'qwen/qwen3.8-27b',at:Date.now(),tokens:25,seconds:0}]})])
+  await pg.exec(readFileSync(new URL('../migrations/015_security_privacy.sql',import.meta.url),'utf8'))
+  legacyUsageAfterMigration=(await pg.query<{state:typeof legacyUsageAfterMigration}>('select state from fintrk.ai_usage')).rows[0].state
 },30_000)
 afterAll(async () => { await pg.close() })
 
@@ -437,7 +442,7 @@ test('conversation state is isolated across signed-in accounts and a later guest
  expect(JSON.stringify(foreign.body)).not.toContain('chai')
  await second.delete(`/api/assistant/conversation/${id}`).expect(403)
  await first.post('/api/auth/sign-out').send({}).expect(200)
- await first.post('/api/assistant/interpret').set('X-FinTrk-Conversation',id).set('X-FinTrk-Conversation-Revision',String(response.body.conversation.revision)).send({text:'Change it to 35'}).expect(403)
+ await first.post('/api/assistant/interpret').set('X-FinTrk-Conversation',id).set('X-FinTrk-Conversation-Revision',String(response.body.conversation.revision)).send({text:'Change it to 35'}).expect(410)
 })
 
 test('time precision survives cloud CRUD, retry receipts, account migration and explicit clearing',async()=>{
@@ -810,3 +815,92 @@ test('cloud backfill commits more than one transaction-service batch without tru
  const records=(await first.get('/api/transactions').expect(200)).body
  expect(records).toHaveLength(501);expect(new Set(records.map((record:{id:string})=>record.id)).size).toBe(501)
 },30000)
+
+
+test('SPEC 36 every financial mutation/export rejects a different authenticated account header',async()=>{
+ const {first,second,users,login}=await accountFixture()
+ await login(first);await login(second,users[1].email)
+ const item=transaction(),plan=goal(),conversation=randomUUID(),operation=randomUUID()
+ await first.post('/api/transactions').send(item).expect(201);await first.post('/api/goals').send(plan).expect(201)
+ const endpoints:[string,string][]=[
+ ['post','/api/transactions'],['post','/api/transactions/batch'],['post','/api/transactions/sync'],['patch',`/api/transactions/${item.id}`],['delete',`/api/transactions/${item.id}`],['post',`/api/transactions/${item.id}/restore`],
+ ['post','/api/goals'],['patch',`/api/goals/${plan.id}`],['delete',`/api/goals/${plan.id}`],['post',`/api/goals/${plan.id}/renew`],['post',`/api/goals/${plan.id}/contributions`],
+ ['post','/api/assistant/planning/select'],['post','/api/assistant/planning/confirm'],['delete',`/api/assistant/conversation/${conversation}`],
+ ['post','/api/recurring/sync'],['post','/api/recurring/change'],['post','/api/notifications/evaluate'],['post','/api/notifications/preferences'],['post','/api/notifications/state'],
+ ['post','/api/reports/preview'],['post','/api/sheets/connect'],['post','/api/sheets/finish'],['post','/api/sheets/update'],['post','/api/sheets/recover'],['post','/api/sheets/replace'],['post','/api/sheets/disconnect'],['patch','/api/profile'],['post','/api/guest/reset']]
+ for(const [method,path] of endpoints){const response=await (second as any)[method](path).set('X-FinTrk-Account',users[0].id).send({requestId:operation}).expect(401);expect(JSON.stringify(response.body)).not.toContain(item.description)}
+ // Without a forged header, real RLS/repository ownership must still reject foreign IDs.
+ await second.patch(`/api/transactions/${item.id}`).send({amountPaise:999}).expect(404)
+ await second.delete(`/api/transactions/${item.id}`).send({}).expect(404)
+ await second.post(`/api/transactions/${item.id}/restore`).send({confirmation:'RESTORE_TRANSACTION'}).expect(404)
+ await second.patch(`/api/goals/${plan.id}`).send({name:'Stolen'}).expect(404)
+ await second.delete(`/api/goals/${plan.id}`).send({}).expect(404)
+ await second.post(`/api/goals/${plan.id}/renew`).send({confirmation:'RENEW_BUDGET',requestId:randomUUID()}).expect(404)
+ await second.post(`/api/goals/${plan.id}/contributions`).send({id:randomUUID(),goalId:plan.id,amountPaise:100,date:'2026-12-18'}).expect(404)
+ const report=await second.post('/api/reports/preview').send({type:'yearly',year:2026}).expect(200)
+ expect(report.body.records).toEqual([])
+ expect((await first.get('/api/transactions')).body).toEqual([item]);expect((await first.get('/api/goals')).body.goals).toEqual([plan])
+ await second.post('/api/transactions').send({...item,guest_id:'claimed-owner'}).expect(400)
+ await second.post('/api/goals').send({...plan,user_id:users[0].id}).expect(400)
+})
+
+test('SPEC 36 deletion covers all managed rows, severs usage linkage, defeats stale quota replay and revokes old sessions',async()=>{
+ const {first,second,users,login,app}=await accountFixture()
+ const loginResult=await login(first);const oldCookie=loginResult.headers['set-cookie'][0].split(';')[0]
+ await login(second,users[1].email)
+ const item=transaction(),plan=goal(),ruleId=randomUUID(),owner=createHash('sha256').update(`account:${users[0].id}`).digest('hex'),otherOwner=createHash('sha256').update(`account:${users[1].id}`).digest('hex')
+ await first.post('/api/transactions').send(item).expect(201);await first.post('/api/goals').send(plan).expect(201)
+ await first.post(`/api/goals/${plan.id}/contributions`).send({id:randomUUID(),goalId:plan.id,amountPaise:100,date:'2026-11-29'}).expect(201)
+ await first.patch('/api/profile').send({displayName:'Private account profile'}).expect(200)
+ const kept=transaction({description:'Other account stays intact'});await second.post('/api/transactions').send(kept).expect(201)
+ await pg.query('insert into fintrk.recurring_rules(guest_id,id,data) values($1,$2,$3::jsonb)',[owner,ruleId,JSON.stringify({id:ruleId})])
+ await pg.query('insert into fintrk.recurring_occurrences(guest_id,rule_id,due_date,data) values($1,$2,$3,$4::jsonb)',[owner,ruleId,'2026-12-18',JSON.stringify({ruleId,dueDate:'2026-12-18'})])
+ await pg.query('insert into fintrk.notification_preferences(guest_id,data) values($1,$2::jsonb)',[owner,'{}'])
+ await pg.query('insert into fintrk.notifications(guest_id,key,data) values($1,$2,$3::jsonb)',[owner,'security-fixture',JSON.stringify({key:'security-fixture'})])
+ await pg.query('insert into fintrk.google_sheets(guest_id,data) values($1,$2)',[owner,'encrypted-fixture-unreadable-without-the-original-key'])
+ await pg.query('insert into fintrk.guest_migrations(guest_id,user_id) values($1,$2)',[randomBytes(32).toString('hex'),users[0].id])
+ const ownedTables=['transactions','transaction_requests','goals','goal_contributions','profiles','recurring_rules','recurring_occurrences','notifications','notification_preferences','google_sheets']
+ const sessionForOther=Array.from((await pg.query<{id:string}>('select id from auth.sessions where user_id=$1',[users[1].id])).rows)[0].id
+ for(const table of ownedTables){
+  const original=(await pg.query<{row:unknown}>(`select to_jsonb(t) as row from fintrk.${table} t where guest_id=$1 limit 1`,[owner])).rows[0].row
+  await pg.transaction(async tx=>{
+   await tx.exec('set local role authenticated');await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:'authenticated',sub:users[1].id,session_id:sessionForOther})])
+   expect((await tx.query(`select 1 from fintrk.${table} where guest_id=$1`,[owner])).rows,table).toEqual([])
+   expect((await tx.query(`update fintrk.${table} set guest_id=guest_id where guest_id=$1 returning guest_id`,[owner])).rows,table).toEqual([])
+   expect((await tx.query(`delete from fintrk.${table} where guest_id=$1 returning guest_id`,[owner])).rows,table).toEqual([])
+  })
+  await expect(pg.transaction(async tx=>{
+   await tx.exec('set local role authenticated');await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:'authenticated',sub:users[1].id,session_id:sessionForOther})])
+   await tx.query(`insert into fintrk.${table} overriding system value select (jsonb_populate_record(null::fintrk.${table},$1::jsonb)).*`,[JSON.stringify(original)])
+  }),table).rejects.toMatchObject({code:'42501'})
+ }
+ const events=[{id:randomUUID(),requestId:randomUUID(),owner,kind:'llm',model:'qwen/qwen3.8-27b',at:Date.now(),tokens:150,seconds:0},{id:randomUUID(),owner:otherOwner,kind:'llm',model:'qwen/qwen3.8-27b',at:Date.now(),tokens:200,seconds:0}]
+ await pg.query('update fintrk.ai_usage set state=$1::jsonb,revision=revision+1',[JSON.stringify({events})])
+ const before=(await pg.query<{revision:number}>('select revision from fintrk.ai_usage')).rows[0].revision
+ await first.post('/api/auth/delete-code').send({}).expect(200)
+ const deleted=await first.delete('/api/auth/account').send({confirmation:'DELETE_ACCOUNT',code:'654321'}).expect(200)
+ expect(deleted.body.warning).toMatch(/Google access revocation could not be confirmed/)
+
+ for(const table of ownedTables)expect((await pg.query(`select 1 from fintrk.${table} where guest_id=$1`,[owner])).rows,table).toEqual([])
+ expect((await pg.query('select 1 from fintrk.guest_sessions where id=$1',[owner])).rows).toEqual([])
+ expect((await pg.query('select 1 from fintrk.guest_migrations where user_id=$1',[users[0].id])).rows).toEqual([])
+ const state=(await pg.query<{state:{events:any[]};revision:number}>('select state,revision from fintrk.ai_usage')).rows[0]
+ expect(JSON.stringify(state.state)).not.toContain(owner);expect(JSON.stringify(state.state)).not.toContain(events[0].requestId)
+ expect(state.state.events.reduce((sum,item)=>sum+item.tokens,0)).toBe(350);expect(state.state.events[1].owner).toBe(otherOwner)
+ const save=async(revision:number)=>pg.transaction(async tx=>{await tx.exec('set local role service_role');await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:'service_role'})]);return(await tx.query<{saved:boolean}>('select public.fintrk_ai_usage($1,$2,$3::jsonb) as saved',['save',revision,JSON.stringify({events})])).rows[0].saved})
+ expect(await save(before)).toBe(false);expect(await save(state.revision)).toBe(true)
+ expect(JSON.stringify((await pg.query('select state from fintrk.ai_usage')).rows)).not.toContain(owner)
+ await request(app).get('/api/transactions').set('Cookie',oldCookie).expect(401)
+ expect((await second.get('/api/transactions')).body).toEqual([kept])
+ const policies=(await pg.query<{relname:string;relrowsecurity:boolean;relforcerowsecurity:boolean}>("select relname,relrowsecurity,relforcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='fintrk' and relname=any($1::text[])",[ownedTables])).rows
+ expect(policies.every(row=>row.relrowsecurity&&row.relforcerowsecurity)).toBe(true)
+ // Feedback is not implemented/stored: do not invent a new collection for this audit.
+ expect((await pg.query("select tablename from pg_tables where schemaname='fintrk' and tablename like '%feedback%'")).rows).toEqual([])
+})
+
+
+test('SPEC 36 migration unlinks pre-existing orphaned usage without resetting aggregate quotas',()=>{
+ expect(legacyUsageAfterMigration.events[0]).toMatchObject({owner:'deleted-account',tokens:25})
+ expect(legacyUsageAfterMigration.events[0].requestId).toBeUndefined()
+ expect(JSON.stringify(legacyUsageAfterMigration)).not.toContain('f'.repeat(64))
+})
