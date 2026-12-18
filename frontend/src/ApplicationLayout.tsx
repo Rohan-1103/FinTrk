@@ -1,3 +1,5 @@
+import {getPersonalization} from './preferences'
+import {t} from './i18n'
 import {PwaUpdateNotice} from './PwaControls'
 import SyncStatus from './SyncStatus'
 import NotificationCenter from './NotificationCenter'
@@ -12,7 +14,7 @@ export type AssistantContext = { openAssistant: () => void; openWakeAssistant:()
 
 export default function ApplicationLayout() {
   const location=useLocation()
-  useEffect(()=>{if(!location.hash)return;const id=location.hash.slice(1);let observer:MutationObserver|undefined;const focus=()=>{const target=document.getElementById(id);if(!target)return false;target.setAttribute('tabindex','-1');target.focus();target.scrollIntoView?.({block:'center',behavior:'smooth'});observer?.disconnect();return true};if(!focus()){observer=new MutationObserver(focus);observer.observe(document.body,{childList:true,subtree:true})}const timeout=window.setTimeout(()=>observer?.disconnect(),15000);return()=>{observer?.disconnect();window.clearTimeout(timeout)}},[location.key,location.hash])
+  useEffect(()=>{if(!location.hash)return;const id=location.hash.slice(1);let observer:MutationObserver|undefined;const focus=()=>{const target=document.getElementById(id);if(!target)return false;target.setAttribute('tabindex','-1');target.focus();target.scrollIntoView?.({block:'center',behavior:getPersonalization().reducedMotion==='reduce'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});observer?.disconnect();return true};if(!focus()){observer=new MutationObserver(focus);observer.observe(document.body,{childList:true,subtree:true})}const timeout=window.setTimeout(()=>observer?.disconnect(),15000);return()=>{observer?.disconnect();window.clearTimeout(timeout)}},[location.key,location.hash])
   useEffect(()=>{const sync=()=>{void syncRecurring().catch(()=>undefined)};sync();window.addEventListener('focus',sync);window.addEventListener('online',sync);const timer=window.setInterval(sync,60000);return()=>{window.removeEventListener('focus',sync);window.removeEventListener('online',sync);window.clearInterval(timer)}},[])
 
   const [assistantFromWake,setAssistantFromWake]=useState(false)
@@ -26,20 +28,21 @@ export default function ApplicationLayout() {
   return (
     <>
       <div inert={assistantOpen && !assistantMinimized}>
+        <a href="#main-content" className="skip-link">{t("Skip to main content")}</a>
         <div className="application-content mx-auto max-w-6xl px-5 sm:px-8 lg:px-12">
           <header className="flex items-center justify-between gap-3 border-b border-line py-3">
             <div className="flex items-center gap-2.5">
               <span className="flex size-9 items-center justify-center rounded-control bg-primary text-white">
                 <AudioLines size={21} aria-hidden="true" />
               </span>
-              <span className="text-xl font-bold tracking-tight">FinTrk</span>
+              <span className="text-xl font-bold tracking-tight">{t("FinTrk")}</span>
             </div>
-            <div className="flex items-center gap-3"><span className="hidden rounded-control border border-line px-3 py-1.5 text-xs font-medium text-muted sm:block">Web prototype</span><NotificationCenter/><SyncStatus/></div>
+            <div className="flex items-center gap-3"><span className="hidden rounded-control border border-line px-3 py-1.5 text-xs font-medium text-muted sm:block">{t("Web prototype")}</span><NotificationCenter/><SyncStatus/></div>
           </header>
           <PwaUpdateNotice/>
-          <Outlet context={{ openAssistant,openWakeAssistant } satisfies AssistantContext} />
+          <div id="main-content" tabIndex={-1}><Outlet context={{ openAssistant,openWakeAssistant } satisfies AssistantContext} /></div>
           {savedNotice&&<p role="status" className="mb-5 rounded-control border border-line bg-surface p-4 text-sm text-success">{savedNotice}</p>}
-          <footer className="border-t border-line py-5 text-xs leading-5 text-muted">FinTrk · Built for everyday money moments.</footer>
+          <footer className="border-t border-line py-5 text-xs leading-5 text-muted">{t("FinTrk · Built for everyday money moments.")}</footer>
         </div>
         <BottomNavigation onOpenAssistant={openAssistant} />
       </div>

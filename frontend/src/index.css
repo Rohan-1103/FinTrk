@@ -10,8 +10,9 @@
   --background: #f7f8f5;
   --text: #182622;
   --muted: #66756e;
-  --success: #25855a;
-  --error: #c94c4c;
+  --success: #217a51;
+  --error: #b83d3d;
+  --focus: #164e3d;
   --border: #dce2dd;
   --surface: #ffffff;
   font-family: 'Inter', system-ui, sans-serif;
@@ -38,6 +39,7 @@
 }
 
 :root[data-theme='dark'] {
+  --focus: #96d8b7;
   --primary: #246c52;
   --secondary: #233b31;
   --background: #111a16;
@@ -79,7 +81,7 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
 
@@ -96,6 +98,30 @@ textarea:focus-visible {
 
 .bottom-navigation {
   padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Defaults retain the original design; accessibility preferences are opt-in. */
+.skip-link { position: fixed; left: 1rem; top: -10rem; z-index: 60; padding: .75rem 1rem; border-radius: .5rem; background: var(--surface); color: var(--text); border: 2px solid var(--primary); }
+.skip-link:focus { top: 1rem; }
+button, select, summary, a.inline-flex { min-height: 44px; }
+summary { cursor: pointer; align-content: center; }
+button, input, select, textarea, a { touch-action: manipulation; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+input[type='checkbox'], input[type='radio'] { flex-shrink: 0; accent-color: var(--primary); }
+label:has(> input[type='checkbox']), label:has(> input[type='radio']) { min-height: 44px; }
+input, select, textarea { max-width: 100%; }
+:root[data-text-size='large'] .recharts-text, :root[data-text-size='extra-large'] .recharts-text { font-size: var(--chart-font-size) !important; }
+main, section, fieldset { min-width: 0; }
+.dashboard[data-simplified='true'] section > p.text-3xl,
+.dashboard[data-simplified='true'] section > p.text-2xl { font-size: 2.5rem; line-height: 1.2; }
+:root[data-contrast='high'] { --muted: #35443c; --border: #66756e; --primary: #103d2f; }
+:root[data-theme='dark'][data-contrast='high'] { --primary: #367c60; --muted: #d4dfd8; --border: #a0b4a8; --text: #ffffff; --surface: #101c16; }
+:root[data-motion='reduce'] *, :root[data-motion='reduce'] *::before, :root[data-motion='reduce'] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+ *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 480px) {
+ :root[data-text-size='extra-large'] .bottom-navigation a { overflow-wrap: anywhere; }
 }
 
 

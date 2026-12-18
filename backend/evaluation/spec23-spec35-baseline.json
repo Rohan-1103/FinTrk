@@ -1,0 +1,3335 @@
+{
+  "label": "spec35-baseline",
+  "pipeline": "actual Groq + validation + HTTP assistant pipeline",
+  "model": "qwen/qwen3.8-27b",
+  "started": "2026-12-18T09:40:37.013Z",
+  "finished": "2026-12-18T09:42:55.198Z",
+  "sourceSha256": "0a56c5f7fdc9444e048d59a7d7e5bd80c0842645b0605a6034abea62aaf5a622",
+  "sourceFilesSha256": {
+    "interpretation.ts": "5ceb5f33d3b853d352df14d17226f13584e1a1520822784bff3ea44ad4fb19a2",
+    "fallbackParser.ts": "d867b86ee21206a6b7cadc7a6928f6bb5125866cc138220769dbf79ae29c0638",
+    "groqInterpretation.ts": "c0860ba46d8603140a148cb5a6b2a7cb64e7c9de38456b48ba0a2b3cb823c2a2",
+    "advancedLoggingParser.ts": "ccf66f7331197e63da925061d294ebd556fa1ef408bdb44c93a56ba09ac4799e",
+    "indianAmounts.ts": "5a7ab60b5a220b4b0f49d76a9d63818ae9c6310a0bba7eca6ad8e3ab22bd401b",
+    "loggingLanguage.ts": "2e80f99f942458aa74cd0eb897adff69bfca62464697a7251d95884810bb14d5",
+    "assistantRoutes.ts": "7b4e9bfafc659d585a3cbc0a4886dd9c02f5a8ba08bc4e3dca6288185f10bb0d",
+    "financialQueryInterpretation.ts": "131af307b0937d9dd82bb1667effca3528970037fbfab5dafb80563b6020a2ac",
+    "shared/index.ts": "62c0a9972c5b4fe30844a10c5eedd56761fa84861b1b39933371a2d82450cb2d"
+  },
+  "datasetSha256": "e8dd7aaaf803415e0b69a39d4a37f0bd65c756de829430dda8a017ef39cc04f5",
+  "caseCount": 80,
+  "positiveCases": 60,
+  "exactAmountAccuracy": {
+    "correct": 56,
+    "total": 60,
+    "percent": 93.33
+  },
+  "categoryAccuracy": {
+    "correct": 56,
+    "total": 60,
+    "percent": 93.33
+  },
+  "paymentMethodAccuracy": {
+    "correct": 56,
+    "total": 60,
+    "percent": 93.33
+  },
+  "intentRoutingAccuracy": {
+    "correct": 70,
+    "total": 80,
+    "percent": 87.5
+  },
+  "transactionCountAccuracy": {
+    "correct": 70,
+    "total": 80,
+    "percent": 87.5
+  },
+  "typeAccuracy": {
+    "correct": 56,
+    "total": 60,
+    "percent": 93.33
+  },
+  "dateAccuracy": {
+    "correct": 56,
+    "total": 60,
+    "percent": 93.33
+  },
+  "clarificationRecall": {
+    "correct": 12,
+    "total": 17,
+    "percent": 70.59
+  },
+  "clarificationPrecision": {
+    "correct": 12,
+    "total": 12,
+    "percent": 100
+  },
+  "falseClarifications": [],
+  "providerCalls": 20,
+  "paceMs": 6500,
+  "serviceErrors": 10,
+  "providerFailures": [
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 4000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 12000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 21000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 15000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 14000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 7000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 1000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 9000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 2000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 10000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 3000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 17000
+    },
+    {
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retryAfterMs": 11000
+    }
+  ],
+  "definitions": "Amount/category/payment are exact whole-command ordered vectors including count, over all positive gold cases; errors and false clarification score incorrect. Count includes all cases, including zero expected proposals for clarification/query. Clarification recall/precision measure expected routing plus a nonempty question and no partial proposals; semantic question relevance requires inspecting actual outputs against expected.reason. No mocked outputs, no financial writes.",
+  "results": [
+    {
+      "id": "S23-001",
+      "language": "English",
+      "feature": "number words",
+      "text": "Spent forty rupees on chai.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "chai",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 62,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-002",
+      "language": "English",
+      "feature": "scaled amount",
+      "text": "Paid 1.5k for groceries via UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 150000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 150000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 6,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-003",
+      "language": "English",
+      "feature": "scaled amount",
+      "text": "Received 2 thousand as salary via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 200000,
+            "category": "Salary",
+            "paymentMethod": "Bank Transfer",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 200000,
+            "description": "salary",
+            "category": "Salary",
+            "paymentMethod": "Bank Transfer",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-004",
+      "language": "English",
+      "feature": "lakh amount",
+      "text": "Received one lakh twenty five thousand as salary.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 12500000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 12500000,
+            "description": "salary",
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-005",
+      "language": "English",
+      "feature": "number words",
+      "text": "Spent two hundred and fifty on lunch.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 25000,
+            "description": "lunch",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-006",
+      "language": "English",
+      "feature": "straightforward",
+      "text": "Spent 40.25 on tea via Cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4025,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4025,
+            "description": "tea",
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-007",
+      "language": "Hinglish",
+      "feature": "regional number",
+      "text": "Aaj chai pe chalis rupees spend kiye.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "Chai",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 792,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-008",
+      "language": "Hinglish",
+      "feature": "regional number",
+      "text": "Auto ke liye pachaas rupaye diye.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "Auto",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 6347,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-009",
+      "language": "Hindi",
+      "feature": "regional number",
+      "text": "मैंने चाय पर चालीस रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 6,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-010",
+      "language": "Hindi",
+      "feature": "regional fraction",
+      "text": "मैंने सब्जियों पर डेढ़ सौ रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "सब्जियों पर",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-011",
+      "language": "Hindi",
+      "feature": "regional number",
+      "text": "मैंने किराने पर दो सौ पचास रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 25000,
+            "description": "किराने पर",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-012",
+      "language": "Hindi",
+      "feature": "lakh amount",
+      "text": "मुझे एक लाख रुपये वेतन मिला।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 10000000,
+            "description": "वेतन",
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 6469,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-013",
+      "language": "Hindi",
+      "feature": "regional payment",
+      "text": "मैंने बस पर पचास रुपये नकद खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "बस पर",
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 6,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-014",
+      "language": "Hindi",
+      "feature": "relative date",
+      "text": "कल मैंने दूध पर साठ रुपये खर्च किए थे।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 6000,
+            "description": "दूध पर थे",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 9,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-015",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मी चहावर चाळीस रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चहावर",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-016",
+      "language": "Marathi",
+      "feature": "regional fraction",
+      "text": "मी भाजीसाठी दीडशे रुपये दिले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "भाजीसाठी",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-017",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मला पन्नास हजार रुपये पगार मिळाला.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 5000000,
+            "description": "पगार",
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 13056,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-018",
+      "language": "Marathi",
+      "feature": "regional payment",
+      "text": "मी बससाठी पन्नास रुपये रोख दिले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "बससाठी",
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 7,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-019",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मी किराण्यावर दोनशे रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "किराण्यावर",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-020",
+      "language": "Marathi",
+      "feature": "relative date",
+      "text": "काल मी औषधांवर शंभर रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000,
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 10000,
+            "description": "औषधांवर",
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-021",
+      "language": "Gujarati",
+      "feature": "regional number",
+      "text": "મેં ચા માટે ચાલીસ રૂપિયા ખર્ચ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "ચા",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-022",
+      "language": "Gujarati",
+      "feature": "regional fraction",
+      "text": "મેં શાકભાજી માટે દોઢસો રૂપિયા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "શાકભાજી",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-023",
+      "language": "Gujarati",
+      "feature": "lakh amount",
+      "text": "મને એક લાખ રૂપિયા પગાર મળ્યો.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 18434,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-024",
+      "language": "Gujarati",
+      "feature": "regional payment",
+      "text": "મેં બસ માટે પચાસ રૂપિયા રોકડા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "બસ",
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-025",
+      "language": "Gujarati",
+      "feature": "regional number",
+      "text": "મેં કરિયાણા માટે બસો રૂપિયા ખર્ચ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "કરિયાણા",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-026",
+      "language": "Gujarati",
+      "feature": "relative date",
+      "text": "ગઈકાલે મેં દૂધ માટે સાઠ રૂપિયા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 6000,
+            "description": "દૂધ",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-027",
+      "language": "Bengali",
+      "feature": "regional number",
+      "text": "আমি চায়ের জন্য চল্লিশ টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "চায়ের",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-028",
+      "language": "Bengali",
+      "feature": "regional fraction",
+      "text": "আমি সবজির জন্য দেড়শো টাকা দিয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "সবজির",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-029",
+      "language": "Bengali",
+      "feature": "lakh amount",
+      "text": "আমি এক লাখ টাকা বেতন পেয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 10000000,
+            "description": "বেতন",
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-030",
+      "language": "Bengali",
+      "feature": "regional payment",
+      "text": "আমি বাসে পঞ্চাশ টাকা নগদ দিয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "বাসে",
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-031",
+      "language": "Bengali",
+      "feature": "regional number",
+      "text": "আমি বাজারে দুইশো টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "বাজারে",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-032",
+      "language": "Bengali",
+      "feature": "relative date",
+      "text": "গতকাল আমি ওষুধে একশো টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000,
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 10000,
+            "description": "ওষুধে",
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-033",
+      "language": "English",
+      "feature": "multiple transactions",
+      "text": "Spent 40 on chai and 50 on bus.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "chai",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "bus",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-034",
+      "language": "English",
+      "feature": "daily summary",
+      "text": "Today I spent 40 on chai, 200 on groceries and 80 on an auto.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          },
+          {
+            "amountPaise": 8000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "chai",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 8000,
+            "description": "auto",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-035",
+      "language": "English",
+      "feature": "daily summary",
+      "text": "Daily expenses: tea 40, bus 50, vegetables 150.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "tea",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "bus",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "vegetables",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-036",
+      "language": "Hindi",
+      "feature": "daily summary",
+      "text": "आज चाय पर चालीस, बस पर पचास और सब्जियों पर डेढ़ सौ रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 5000,
+            "description": "बस पर",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "सब्जियों पर",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-037",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Spent 75 on coffee yesterday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 7500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 7500,
+            "description": "coffee",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-038",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Spent 500 on petrol day before yesterday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 50000,
+            "description": "petrol",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-02T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-039",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Paid 800 for groceries last Monday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 80000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-11-30"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 80000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-11-30T10:00:00.000Z",
+            "source": "voice",
+            "timePrecision": "day"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-040",
+      "language": "English",
+      "feature": "part of day",
+      "text": "Spent 300 on dinner yesterday evening.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 30000,
+            "description": "dinner",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-03T12:30:00.000Z",
+            "source": "voice",
+            "timePrecision": "evening"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-041",
+      "language": "English",
+      "feature": "part of day",
+      "text": "Paid 20 for tea today morning.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 2000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 2000,
+            "description": "tea",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T03:30:00.000Z",
+            "source": "voice",
+            "timePrecision": "morning"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-042",
+      "language": "English",
+      "feature": "split payment",
+      "text": "Paid 500 for groceries, 300 by UPI and 200 cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 30000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "eb09ca1c-1863-4094-a88a-4fba2e61dbdc"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "eb09ca1c-1863-4094-a88a-4fba2e61dbdc"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-043",
+      "language": "English",
+      "feature": "split payment",
+      "text": "Paid 1000 for groceries: 600 cash and 400 via Debit Card.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 60000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 40000,
+            "category": "Groceries",
+            "paymentMethod": "Debit Card",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 60000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "78ba789d-00ca-488e-a1fc-771c813d557b"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 40000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Debit Card",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "78ba789d-00ca-488e-a1fc-771c813d557b"
+          }
+        ]
+      },
+      "latencyMs": 5,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-044",
+      "language": "Hindi",
+      "feature": "split payment",
+      "text": "किराने पर 500 रुपये दिए, 300 UPI से और 200 नकद।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 30000,
+            "description": "किराने पर",
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "1c5566c4-831e-427b-8687-c879879f8b46"
+          },
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "किराने पर",
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice",
+            "splitGroupId": "1c5566c4-831e-427b-8687-c879879f8b46"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-045",
+      "language": "English",
+      "feature": "personal share",
+      "text": "Dinner was 1200, split between four people, my share was 300.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 30000,
+            "description": "Dinner",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 21854,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-046",
+      "language": "English",
+      "feature": "personal share",
+      "text": "Our taxi cost 900; my share was 250 and I paid it in cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 25000,
+            "description": "taxi",
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-047",
+      "language": "Hindi",
+      "feature": "personal share",
+      "text": "खाना 1200 का था, मेरा हिस्सा 300 था और मैंने नकद दिया।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 5892,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-048",
+      "language": "English",
+      "feature": "reimbursement",
+      "text": "Received 500 as reimbursement for transport via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Bank Transfer",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 50000,
+            "description": "reimbursement transport",
+            "category": "Transport",
+            "paymentMethod": "Bank Transfer",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-049",
+      "language": "English",
+      "feature": "refund",
+      "text": "Received a refund of 200 for returned groceries through UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 6516,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-050",
+      "language": "English",
+      "feature": "refund",
+      "text": "Paid a refund of 300 to a customer via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Business",
+            "paymentMethod": "Bank Transfer",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 30000,
+            "description": "refund to customer",
+            "category": "Business",
+            "paymentMethod": "Bank Transfer",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-051",
+      "language": "Hindi",
+      "feature": "reimbursement",
+      "text": "मुझे यात्रा खर्च की 500 रुपये प्रतिपूर्ति मिली।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "income",
+            "amountPaise": 50000,
+            "description": "यात्रा की प्रतिपूर्ति मिली",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-052",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Chai 40, sorry 35 rupees.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 6497,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-053",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Spent 400, no 450 rupees on groceries.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 45000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 45000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-054",
+      "language": "Hindi",
+      "feature": "self correction",
+      "text": "चाय पर 40 नहीं 35 रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 3500,
+            "description": "चाय पर",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-055",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Paid fifty, sorry forty five for the bus.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4500,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4500,
+            "description": "bus",
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-056",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 60 for coffee using GPay UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 6000,
+            "description": "coffee",
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-057",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 150 for lunch through PhonePe UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 15000,
+            "description": "lunch",
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-058",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 200 for groceries from my Paytm wallet.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Wallet",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 20000,
+            "description": "groceries",
+            "category": "Groceries",
+            "paymentMethod": "Wallet",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-059",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 80 for an auto with Paytm UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 8000,
+            "category": "Transport",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 8000,
+            "description": "auto",
+            "category": "Transport",
+            "paymentMethod": "UPI",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-060",
+      "language": "English",
+      "feature": "merchant alias",
+      "text": "Spent 250 at Cafe Coffee Day via Cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 25000,
+            "description": "Cafe Coffee Day",
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ]
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-061",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Spent about 500 on groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "exact amount"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "What exact amount was actually paid or received?"
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-062",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 500 for groceries, 300 by UPI and 100 cash.",
+      "expected": {
+        "status": "clarification",
+        "reason": "split sum mismatch"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "clarification",
+        "question": "The payment components do not equal the total. Please correct the total or the components.",
+        "contextText": "Paid 500 for groceries, 300 by UPI and 100 cash."
+      },
+      "latencyMs": 7236,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-063",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Dinner was 1200 split between four people.",
+      "expected": {
+        "status": "clarification",
+        "reason": "personal share or full payment"
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 5764,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-064",
+      "language": "Hinglish",
+      "feature": "ambiguous",
+      "text": "Spent 50 on chai kal.",
+      "expected": {
+        "status": "clarification",
+        "reason": "ambiguous relative date"
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 6513,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-065",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I will spend 500 on groceries tomorrow.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 4,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-066",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "If I spent 500 on groceries, could I afford rent?",
+      "expected": {
+        "status": "clarification",
+        "reason": "hypothetical"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-067",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I might receive 5000 as a reimbursement.",
+      "expected": {
+        "status": "clarification",
+        "reason": "not completed income"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-068",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 200 using Paytm.",
+      "expected": {
+        "status": "clarification",
+        "reason": "wallet versus UPI and description"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "AI-generated proposals. Review the amounts, categories and dates. Nothing has been saved. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors.",
+        "status": "clarification",
+        "question": "Please specify the actual payment method: UPI, Wallet, Cash, Debit Card or Credit Card. An app or card name alone may be ambiguous.",
+        "contextText": "Paid 200 using Paytm."
+      },
+      "latencyMs": 7029,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-069",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 100 for coffee by card.",
+      "expected": {
+        "status": "clarification",
+        "reason": "debit versus credit"
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 5976,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-070",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I did not spend 40 on chai.",
+      "expected": {
+        "status": "clarification",
+        "reason": "negated transaction"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-071",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Refund 200 for groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "refund direction"
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 6510,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-072",
+      "language": "Hindi",
+      "feature": "ambiguous",
+      "text": "कल चाय के लिए पैसे दूँगा।",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned and missing amount"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-073",
+      "language": "Marathi",
+      "feature": "ambiguous",
+      "text": "मी उद्या किराण्यासाठी पाचशे रुपये देणार आहे.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-074",
+      "language": "Gujarati",
+      "feature": "ambiguous",
+      "text": "હું કાલે કરિયાણા માટે પાંચસો રૂપિયા આપીશ.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-075",
+      "language": "Bengali",
+      "feature": "ambiguous",
+      "text": "আমি কাল বাজারে পাঁচশো টাকা খরচ করব।",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "Only completed transactions can be logged. Please confirm what was actually paid or received."
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-076",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Spent 40 or 50 on tea.",
+      "expected": {
+        "status": "clarification",
+        "reason": "alternative amounts"
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "groq",
+        "notice": "Nothing has been saved or changed.",
+        "status": "clarification",
+        "question": "What exact amount was actually paid or received?"
+      },
+      "latencyMs": 2,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-077",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "How much did I spend yesterday?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic query parser: English only. The default period is this month; weeks start Monday and named periods cover the full calendar period.",
+        "status": "financial",
+        "answer": {
+          "query": {
+            "metric": "expenditure",
+            "category": null,
+            "paymentMethod": null,
+            "time": {
+              "period": "yesterday",
+              "start": null,
+              "end": null
+            },
+            "compare": false,
+            "comparison": null,
+            "goalName": null,
+            "language": "English"
+          },
+          "range": {
+            "start": "2026-12-03",
+            "end": "2026-12-03"
+          },
+          "current": {
+            "value": 0,
+            "unit": "paise",
+            "breakdown": [],
+            "progress": null,
+            "transactions": [],
+            "contributions": []
+          },
+          "previous": null,
+          "message": "empty"
+        }
+      },
+      "latencyMs": 8,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-078",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "What was my income last month?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      },
+      "httpStatus": 200,
+      "actual": {
+        "mode": "parser",
+        "notice": "Limited deterministic query parser: English only. The default period is this month; weeks start Monday and named periods cover the full calendar period.",
+        "status": "financial",
+        "answer": {
+          "query": {
+            "metric": "income",
+            "category": null,
+            "paymentMethod": null,
+            "time": {
+              "period": "last_month",
+              "start": null,
+              "end": null
+            },
+            "compare": false,
+            "comparison": null,
+            "goalName": null,
+            "language": "English"
+          },
+          "range": {
+            "start": "2026-11-01",
+            "end": "2026-11-30"
+          },
+          "current": {
+            "value": 0,
+            "unit": "paise",
+            "breakdown": [],
+            "progress": null,
+            "transactions": [],
+            "contributions": []
+          },
+          "previous": null,
+          "message": "empty"
+        }
+      },
+      "latencyMs": 3,
+      "statusCorrect": true,
+      "amountCorrect": true,
+      "categoryCorrect": true,
+      "paymentCorrect": true,
+      "typeCorrect": true,
+      "countCorrect": true,
+      "dateCorrect": true
+    },
+    {
+      "id": "S23-079",
+      "language": "Hindi",
+      "feature": "query versus logging",
+      "text": "इस महीने कुल खर्च कितना है?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 7117,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    },
+    {
+      "id": "S23-080",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "Only groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "no active context"
+      },
+      "httpStatus": 429,
+      "actual": {
+        "error": "The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved."
+      },
+      "latencyMs": 5893,
+      "statusCorrect": false,
+      "amountCorrect": false,
+      "categoryCorrect": false,
+      "paymentCorrect": false,
+      "typeCorrect": false,
+      "countCorrect": false,
+      "dateCorrect": false
+    }
+  ]
+}

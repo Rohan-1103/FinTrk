@@ -1,3 +1,4 @@
+import {t} from './i18n'
 import type { FinancialAnswer, FinancialQuery } from '@fintrk/transactions'
 import ExpenseChart from './ExpenseChart'
 import {allocationNotices} from '@fintrk/transactions/planning'
@@ -29,11 +30,11 @@ export default function FinancialResponse({ answer }: { answer: FinancialAnswer 
   const number = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)
   const format = (value: number | null) => value === null ? words[4] : current.unit === 'paise' ? money(value) : `${number(value)}${current.unit === 'percent' ? '%' : ''}`
   const range = (value: { start: string; end: string }) => `${value.start} → ${value.end}`
-  const records = (result: FinancialAnswer['current']) => <details className="mt-4"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{words[7]} ({result.transactions.length})</summary>{!result.transactions.length ? <p>{words[8]}</p> : <ul className="max-h-64 overflow-auto divide-y divide-line">{result.transactions.map(item => <li key={item.id} className="py-2 text-sm"><p>{item.description} · {money(item.amountPaise * (item.refundOf ? -1 : 1))}</p><p className="text-xs text-muted">{new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kolkata', dateStyle: 'medium' }).format(new Date(item.dateTime))} · {item.category} · {item.paymentMethod}</p></li>)}</ul>}</details>
+  const records = (result: FinancialAnswer['current']) => <details className="mt-4"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{words[7]} ({result.transactions.length})</summary>{!result.transactions.length ? <p>{words[8]}</p> : <ul tabIndex={0} aria-label={words[7]} className="max-h-64 overflow-auto divide-y divide-line">{result.transactions.map(item => <li key={item.id} className="py-2 text-sm"><p>{item.description} · {money(item.amountPaise * (item.refundOf ? -1 : 1))}</p><p className="text-xs text-muted">{new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kolkata', dateStyle: 'medium' }).format(new Date(item.dateTime))} · {item.category} · {item.paymentMethod}</p></li>)}</ul>}</details>
   return <div lang={locale} className="mt-3 text-sm">
     {query.metric==='goal_progress'&&<p className="mb-3 text-xs text-muted">{allocationNotices[query.language]}</p>}
     <p>{answer.message === 'unavailable_goal' ? words[2] : answer.message === 'ambiguous_goal' ? words[3] : `${words[0]}: ${title} — ${format(current.value)}.`}</p>
-    <p className="mt-2 text-xs text-muted">{range(answer.range)} · Asia/Kolkata{query.category && ` · ${query.category}`}{query.paymentMethod && ` · ${query.paymentMethod}`}</p>
+    <p className="mt-2 text-xs text-muted">{range(answer.range)}{t(" · Asia/Kolkata")}{query.category && ` · ${query.category}`}{query.paymentMethod && ` · ${query.paymentMethod}`}</p>
     {['unavailable_goal', 'ambiguous_goal'].includes(answer.message) ? null : <>
       {answer.message === 'empty' && <p className="mt-2">{words[1]}</p>}
       <section aria-label={title} className="mt-3 rounded-card border border-line bg-secondary p-4"><h4>{title}</h4><p className="mt-2 break-words text-2xl font-semibold text-primary">{format(current.value)}</p>

@@ -1,7 +1,7 @@
 import {parseRecurringCommand,recurringResponse,validateRecurringExtraction} from './recurringInterpretation.ts'
 import {incompleteActivity} from './loggingLanguage.ts'
 import express, { Router, type ErrorRequestHandler } from 'express'
-import { interpretationRequestSchema, interpretationResponseSchema } from '@fintrk/transactions'
+import { interpretationRequestSchema, interpretationResponseSchema,categories,paymentMethods } from '@fintrk/transactions'
 import type { ServerConfig } from './config.ts'
 import { indiaDateTime, resolveDateTime, advancedInterpretationSchema, assistantOutputSchema, normalizeInterpretation, type InterpretText } from './interpretation.ts'
 import { parseSimpleCommand } from './fallbackParser.ts'
@@ -22,8 +22,11 @@ import {validatePlanMutation} from '@fintrk/transactions/planning'
 import {isDeepStrictEqual} from 'node:util'
 import {DatabaseConflict,DatabaseNotFound} from './database.ts'
 import {DatabaseUnavailable,DatabaseInvalid} from './repository.ts'
+import {defaultPersonalization} from '@fintrk/transactions'
+import {personalizeResponse} from './personalization.ts'
+import {AIUsage,AIUnavailable} from './aiUsage.ts'
 
-export function createAssistantRouter(config: ServerConfig, interpret: InterpretText, clock: () => Date = () => new Date(), database?: Repository, contexts = new AssistantContexts(config.ASSISTANT_CONTEXT_TTL_SECONDS, () => clock().getTime())) {
+export function createAssistantRouter(config: ServerConfig, interpret: InterpretText, clock: () => Date = () => new Date(), database?: Repository, contexts = new AssistantContexts(config.ASSISTANT_CONTEXT_TTL_SECONDS, () => clock().getTime()),usage?:AIUsage) {
   const router = Router()
   let active = 0
   const identity = database ? createGuestRouter(database) : null
@@ -36,6 +39,7 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
       identity(request,response,error=>{response.off('finish',finished);error?reject(error):resolve()})
     })
   }
+  router.get('/usage',async(request,response)=>{try{await establish(request,response);if(!response.headersSent)response.json(await usage?.summary(response.locals.guest))}catch{response.status(503).json({error:'AI usage accounting is unavailable. Manual entry and supported local commands remain available.'})}})
   router.post('/planning/:action',express.json({limit:'2mb'}),async(request,response)=>{
     response.set('Cache-Control','no-store')
     let entry:ConversationEntry|undefined
@@ -91,12 +95,15 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
     let conversation:ConversationEntry|undefined
     let previousPlan:import('@fintrk/transactions').PlanningResponse|null=null
     let continuing=false
+    const usageRequestId=crypto.randomUUID()
     const controller = new AbortController()
     const disconnected = () => { if (!response.writableEnded) controller.abort() }
     response.on('close', disconnected)
     const timer = setTimeout(() => controller.abort(), 30_000)
     try {
       const now = clock()
+      let preferences=defaultPersonalization
+      if(database){await establish(request,response);if(response.headersSent)return;preferences=(await (response.locals.repository as Repository??database).getProfile(response.locals.guest)).personalization??defaultPersonalization}
       let mode: 'groq'|'parser' = config.GROQ_API_KEY ? 'groq' : 'parser'
       const id=request.get('X-FinTrk-Conversation')
       if(id){
@@ -110,7 +117,7 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
         if(selected){const index=conversation.state.selectedTransactions.indexOf(selected);if(index<0)throw new ContextFailure(409,'Select a transaction from the current response.');conversation.state.selectedIndex=index}
       }
       const send=(result:InterpretationResponse)=>{
-        const validated=interpretationResponseSchema.parse(result)
+        const validated=interpretationResponseSchema.parse(personalizeResponse(result,preferences,input.data.text))
         if(conversation){
           if(!continuing && validated.status==='clarification'){conversation.state.pending=null;conversation.state.selectedTransactions=[];conversation.state.query=null}
           contexts.remember(conversation,validated,input.data.text,conversation.state.clarification?.source==='voice'?'voice':input.data.source)
@@ -118,6 +125,8 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
         }
         response.json(validated)
       }
+      const orphanFilter=input.data.text.trim().replace(/[.!?]+$/,'').match(/^(?:only|via)\s+(.+)$/i)
+      if(!conversation&&orphanFilter&&[...categories,...paymentMethods].some(value=>value.toLowerCase()===orphanFilter[1].toLowerCase())){send({status:'clarification',mode:'parser',notice:'Nothing has been saved or changed.',question:'Start with a complete financial command before applying a category or payment filter.'});return}
       const ordinal=input.data.text.trim().toLowerCase().replace(/[.!?]$/,'').match(/^(?:the )?(first|second|third|1|2|3|पहला|दूसरा|तीसरा|पहिला|दुसरा|પહેલું|બીજું|প্রথম|দ্বিতীয়)(?: one)?$/)
       if(previousPlan&&previousPlan.candidates.length>1&&ordinal){
         const value=ordinal[1],index=['first','1','पहला','पहिला','પહેલું','প্রথম'].includes(value)?0:['second','2','दूसरा','दुसरा','બીજું','দ্বিতীয়'].includes(value)?1:2
@@ -179,15 +188,23 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
       // Exact supported commands do not need a probabilistic intent decision.
       const localQuery=!context&&!follow?parseFinancialQuery(input.data.text):null
       if(localQuery && 'query' in localQuery)mode='parser'
+      const localCorrection=!context&&!follow?parseCorrectionCommand(input.data.text):null
+      if(localCorrection)mode='parser'
       const completedLogging=/\b(?:spent|paid|received|earned)\b|^daily (?:expenses|summary)\s*:|खर्च|खर्च्या|दिए|दिले|खर्च्य|ખર્ચ્યા|આપ્યા|খরচ|দিয়েছি|পেয়েছি/i.test(input.data.text)
-      if(!context&&!follow&&!localQuery&&completedLogging){
+      const ambiguousRevision=/(?:नहीं|नाही|nahi|not).*(?:था|थी|थे|\btha\b|\bthi\b|\bwas\b)/i.test(input.data.text)
+      if(!context&&!follow&&!localQuery&&!localCorrection&&!ambiguousRevision){
         const local=advancedInterpretationSchema.safeParse(parseSimpleCommand(input.data.text))
         if(local.success && !local.data.clarification && local.data.transactions.length){
           const result=normalizeInterpretation(local.data,input.data.text,effectiveSource,now,'parser')
           if(result.status==='proposals'){send(result);return}
+          // Exact evidence checks can reject a known local parse without asking an LLM
+          // to guess at a missing amount, date, payment method or refund reference.
+          if(result.status==='clarification'&&completedLogging){send(result);return}
         }
+        if(local.success&&local.data.clarification&&/^(?:What exact amount was actually|The payment components|Did you pay the full bill|Which exact date and time|Specify UPI or Wallet|Was the refund received)/.test(local.data.clarification)){send({status:'clarification',mode:'parser',notice:'Nothing has been saved or changed.',question:local.data.clarification,contextText:userText});return}
       }
-      let raw:unknown = follow && 'raw' in follow ? follow.raw : localQuery && 'query' in localQuery ? localQuery : mode === 'groq' ? await interpret(modelText, now, controller.signal, conversation ? contexts.modelSummary(conversation) : undefined) : merged ? (parseCorrectionCommand(merged) ?? parseFinancialQuery(merged) ?? parseSimpleCommand(merged)) : { clarification: 'Please give the complete revised English command with its exact amount, type, description and any date/payment details.', transactions: [] }
+      const infer=()=>interpret(modelText, now, controller.signal, preferences.assistantLanguage==='Automatic'?(conversation ? contexts.modelSummary(conversation) : undefined):{...(conversation ? contexts.modelSummary(conversation) : {}),assistantLanguage:preferences.assistantLanguage})
+      let raw:unknown = follow && 'raw' in follow ? follow.raw : localCorrection ?? (localQuery && 'query' in localQuery ? localQuery : mode === 'groq' ? await (usage?usage.run(response.locals.guest,infer,usageRequestId):infer()) : merged ? (parseCorrectionCommand(merged) ?? parseFinancialQuery(merged) ?? parseSimpleCommand(merged)) : { clarification: 'Please give the complete revised English command with its exact amount, type, description and any date/payment details.', transactions: [] })
       if (controller.signal.aborted) {
         if (!response.destroyed) response.status(504).json({ error: 'Interpretation timed out. Please try again.' })
         return
@@ -255,8 +272,8 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
         const records = await repository.list(response.locals.guest)
         const goals = ['remaining_budget', 'goal_progress'].includes(query.metric) ? await repository.goalState(response.locals.guest) : { goals: [], contributions: [] }
         try {
-          const answer = calculateQuery(query, records, goals, now)
-          send({ status: 'financial', mode, notice: mode === 'parser' ? 'Limited deterministic query parser: English only. The default period is this month; weeks start Monday and named periods cover the full calendar period.' : '', answer })
+          const answer = calculateQuery(query, records, goals, now,preferences.weekStart)
+          send({ status: 'financial', mode, notice: mode === 'parser' ? `Limited deterministic query parser: English only. The default period is this month; weeks start ${preferences.weekStart===0?'Sunday':preferences.weekStart===6?'Saturday':'Monday'} and named periods cover the full calendar period.` : '', answer })
         } catch (error) {
           if (!(error instanceof RangeError)) throw error
           const questions = { English: 'Please check the date range, goal or filters and ask again. Use a valid range of at most ten years.', Hindi: 'कृपया सही तारीख सीमा, लक्ष्य और फ़िल्टर देकर फिर पूछें। सीमा दस साल तक हो सकती है।', Hinglish: 'Sahi date range, goal aur filters ke saath phir poochhein. Range das saal tak ho sakti hai.', Marathi: 'कृपया योग्य तारीख मर्यादा, ध्येय आणि फिल्टर देऊन पुन्हा विचारा. मर्यादा दहा वर्षांपर्यंत असू शकते.', Gujarati: 'કૃપા કરીને સાચી તારીખ મર્યાદા, લક્ષ્ય અને ફિલ્ટર સાથે ફરી પૂછો. મર્યાદા દસ વર્ષ સુધી હોઈ શકે છે.', Bengali: 'সঠিক তারিখের সীমা, লক্ষ্য ও ফিল্টার দিয়ে আবার জিজ্ঞাসা করুন। সীমা দশ বছর পর্যন্ত হতে পারে।' }
@@ -266,13 +283,15 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
       }
       const transactionRaw = mode === 'groq' && raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([key]) => !['query', 'correction', 'followUp','planning','recurring'].includes(key))) : raw
       const result = normalizeInterpretation(transactionRaw, follow && 'evidence' in follow && follow.evidence ? follow.evidence : mode === 'parser' && merged ? merged : userText, effectiveSource, now, mode)
+      if(mode==='groq'&&result.status==='clarification'&&raw&&typeof raw==='object'&&'transactions' in raw&&Array.isArray(raw.transactions)&&raw.transactions.length)await usage?.validationFailure(response.locals.guest,usageRequestId)
       if (result.status === 'clarification') result.contextText = follow && 'evidence' in follow && follow.evidence ? follow.evidence : mode === 'parser' && merged ? merged : userText
       send(result)
     } catch(error) {
       if(error instanceof ContextFailure){if(!response.headersSent)response.status(error.status).json({error:error.message});return}
+      if(error instanceof z.ZodError&&usage&&response.locals.guest)await usage.validationFailure(response.locals.guest,usageRequestId).catch(()=>{})
       const providerStatus=(error as {status?:number})?.status
       const status=controller.signal.aborted?504:providerStatus===429?429:providerStatus && providerStatus>=500?503:502
-      const message=controller.signal.aborted?'Interpretation timed out. Please try again.':status===429?'The AI service is busy or has reached its request limit. Please try again shortly; no transactions were saved.':status===503?'The AI service is temporarily unavailable. Please try again shortly; no transactions were saved.':'I could not reliably understand that command. Please rephrase it or use manual entry; no transactions were saved.'
+      const message=error instanceof AIUnavailable?error.message:controller.signal.aborted?'Interpretation timed out. Please try again or use manual entry.':status===429?'The AI service has reached its free request limit. Manual entry, analytics and supported local commands remain available; no transactions were saved.':status===503?'The AI service is temporarily unavailable. Manual entry, analytics and supported local commands remain available; no transactions were saved.':'I could not reliably understand that command. Please rephrase it or use manual entry; no transactions were saved.'
       if (!response.destroyed) response.status(status).json({ error:message, ...(conversation?{conversation:contexts.stamp(conversation)}:{}) })
     } finally {
       clearTimeout(timer)

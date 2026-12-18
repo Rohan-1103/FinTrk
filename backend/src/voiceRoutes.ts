@@ -2,6 +2,9 @@ import { Router } from 'express'
 import multer from 'multer'
 import type { ServerConfig } from './config.ts'
 import type { TranscribeAudio } from './transcription.ts'
+import {InvalidRecording} from './transcription.ts'
+import {voiceLanguages} from '@fintrk/transactions'
+import {AIUnavailable} from './aiUsage.ts'
 
 export const MAX_AUDIO_BYTES = 5 * 1024 * 1024
 export const MAX_CONCURRENT_TRANSCRIPTIONS = 2
@@ -63,7 +66,9 @@ export function createVoiceRouter(config: ServerConfig, transcribe: TranscribeAu
         }
         if (controller.signal.aborted) return
         timer = setTimeout(() => controller.abort(), 30_000)
-        const text = (await transcribe(file.buffer, mimeType, extension, controller.signal)).trim()
+        const hint=request.get('X-FinTrk-Voice-Language')
+        if(hint&&!voiceLanguages.includes(hint as typeof voiceLanguages[number])){response.status(400).json({error:'Choose a supported voice language.'});return}
+        const text = (await (hint&&hint!=='Automatic'?transcribe(file.buffer,mimeType,extension,controller.signal,hint as typeof voiceLanguages[number]):transcribe(file.buffer, mimeType, extension, controller.signal))).trim()
         if (controller.signal.aborted) {
           if (!response.destroyed) response.status(504).json({ error: 'Transcription timed out. Please record again or type your command.' })
           return
@@ -73,8 +78,9 @@ export function createVoiceRouter(config: ServerConfig, transcribe: TranscribeAu
           return
         }
         response.json({ text })
-      } catch {
-        if (!response.destroyed) response.status(controller.signal.aborted ? 504 : 502).json({ error: controller.signal.aborted ? 'Transcription timed out. Please record again or type your command.' : 'The speech provider could not transcribe this recording. Please try again or type your command.' })
+      } catch(error) {
+        if(error instanceof InvalidRecording){if(!response.destroyed)response.status(422).json({error:error.message});return}
+        if (!response.destroyed) response.status(error instanceof AIUnavailable||((error as {status?:number})?.status===429)?429:controller.signal.aborted ? 504 : 502).json({ error: error instanceof AIUnavailable?error.message:controller.signal.aborted ? 'Transcription timed out. Please record again or type your command.' : 'The speech provider could not transcribe this recording. Please try again with a recording under two minutes or type your command. Manual entry and supported local commands remain available.' })
       } finally {
         clearTimeout(timer)
         request.file?.buffer?.fill(0)

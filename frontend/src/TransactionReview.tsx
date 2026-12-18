@@ -1,3 +1,4 @@
+import {t} from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { amountInputSchema, categories, paymentMethods, transactionSchema, type ConversationConfirmation, type Transaction, type TransactionProposal } from '@fintrk/transactions'
 import { amountForInput, formatTransactionDate, formatINR } from './transactionModel'
@@ -88,32 +89,32 @@ export default function TransactionReview({ proposals, onSaved, conversation, on
   return (
     <div className="mt-4 space-y-4">
       <dl className="grid grid-cols-2 gap-3 rounded-control border border-line bg-surface p-3 text-xs">
-        <div><dt>Proposed income</dt><dd className="mt-1 break-all text-base font-semibold text-success">{validTotals ? formatINR(Number(totals.income)) : '—'}</dd></div>
-        <div><dt>Proposed expenses</dt><dd className="mt-1 break-all text-base font-semibold text-error">{validTotals ? formatINR(Number(totals.expense)) : '—'}</dd></div>
+        <div><dt>{t("Proposed income")}</dt><dd className="mt-1 break-all text-base font-semibold text-success">{validTotals ? formatINR(Number(totals.income)) : '—'}</dd></div>
+        <div><dt>{t("Proposed expenses")}</dt><dd className="mt-1 break-all text-base font-semibold text-error">{validTotals ? formatINR(Number(totals.expense)) : '—'}</dd></div>
       </dl>
       {drafts.map((draft, index) => {
         const error = errors[draft.id] ?? {}
         const hint = (name: string) => error[name] ? <p id={`${draft.id}-${name}-error`} className="mt-1 text-xs text-error">{error[name]}</p> : null
         const accessibility = (name: string) => ({ 'aria-invalid': Boolean(error[name]), 'aria-describedby': error[name] ? `${draft.id}-${name}-error` : undefined })
         return <fieldset key={draft.id} disabled={saved || saving} className="min-w-0 space-y-3 rounded-card border border-line p-3">
-          <legend className="px-1 text-sm font-semibold">Transaction {index + 1}</legend>
+          <legend className="px-1 text-sm font-semibold">{t("Transaction ")}{index + 1}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium">Type<select value={draft.type} onChange={event => update(draft.id, 'type', event.target.value)} className={inputClass}><option value="expense">Expense</option><option value="income">Income</option></select></label>
-            <div><label className="text-xs font-medium">Amount (₹)<input inputMode="decimal" value={draft.amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) update(draft.id, 'amount', event.target.value) }} className={inputClass} {...accessibility('amount')} /></label>{hint('amount')}</div>
+            <label className="text-xs font-medium">{t("Type")}<select value={draft.type} onChange={event => update(draft.id, 'type', event.target.value)} className={inputClass}><option value="expense">{t("Expense")}</option><option value="income">{t("Income")}</option></select></label>
+            <div><label className="text-xs font-medium">{t("Amount (₹)")}<input inputMode="decimal" value={draft.amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) update(draft.id, 'amount', event.target.value) }} className={inputClass} {...accessibility('amount')} /></label>{hint('amount')}</div>
           </div>
-          <div><label className="block text-xs font-medium">Description<input maxLength={200} value={draft.description} onChange={event => update(draft.id, 'description', event.target.value)} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} className={inputClass} {...accessibility('description')} /></label>{hint('description')}</div>
+          <div><label className="block text-xs font-medium">{t("Description")}<input maxLength={200} value={draft.description} onChange={event => update(draft.id, 'description', event.target.value)} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} className={inputClass} {...accessibility('description')} /></label>{hint('description')}</div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium">Category<select value={draft.category} onChange={event => update(draft.id, 'category', event.target.value)} className={inputClass}>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
-            <label className="text-xs font-medium">Payment method<select value={draft.paymentMethod} onChange={event => update(draft.id, 'paymentMethod', event.target.value)} className={inputClass}>{paymentMethods.map(method => <option key={method}>{method}</option>)}</select></label>
+            <label className="text-xs font-medium">{t("Category")}<select value={draft.category} onChange={event => update(draft.id, 'category', event.target.value)} className={inputClass}>{categories.map(category => <option key={category} value={category}>{t(category)}</option>)}</select></label>
+            <label className="text-xs font-medium">{t("Payment method")}<select value={draft.paymentMethod} onChange={event => update(draft.id, 'paymentMethod', event.target.value)} className={inputClass}>{paymentMethods.map(method => <option key={method} value={method}>{t(method)}</option>)}</select></label>
           </div>
-          <div><label className="block text-xs font-medium">Date and time (Asia/Kolkata)<input type="datetime-local" step="1" value={draft.dateInput} onChange={event => update(draft.id, 'dateInput', event.target.value)} className={inputClass} {...accessibility('dateTime')} /></label>{hint('dateTime')}{draft.timePrecision&&<p className="mt-1 text-xs text-muted">{formatTransactionDate(draft)}. The clock value above is a sorting anchor. Editing it specifies an exact time.</p>}</div>
-          <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">Source: {draft.source === 'voice' ? 'Voice' : 'Manual text'}</p><button type="button" onClick={() => { if (!confirmation.current) {edited.current=true;setDrafts(previous => previous.filter(item => item.id !== draft.id))} }} className="min-h-11 rounded-control px-2 text-xs font-medium text-error">Remove proposal {index + 1}</button></div>
+          <div><label className="block text-xs font-medium">{t("Date and time (Asia/Kolkata)")}<input type="datetime-local" step="1" value={draft.dateInput} onChange={event => update(draft.id, 'dateInput', event.target.value)} className={inputClass} {...accessibility('dateTime')} /></label>{hint('dateTime')}{draft.timePrecision&&<p className="mt-1 text-xs text-muted">{formatTransactionDate(draft)}{t(". The clock value above is a sorting anchor. Editing it specifies an exact time.")}</p>}</div>
+          <div className="flex items-center justify-between gap-3"><p className="text-xs text-muted">{t("Source: ")}{draft.source === 'voice' ? t("Voice") : t("Manual text")}</p><button type="button" onClick={() => { if (!confirmation.current) {edited.current=true;setDrafts(previous => previous.filter(item => item.id !== draft.id))} }} className="min-h-11 rounded-control px-2 text-xs font-medium text-error">{t("Remove proposal ")}{index + 1}</button></div>
         </fieldset>
       })}
-      {drafts.length === 0 && <p className="text-sm text-muted">All proposals removed. Record again or cancel to start over.</p>}
+      {drafts.length === 0 && <p className="text-sm text-muted">{t("All proposals removed. Record again or cancel to start over.")}</p>}
       {saveError && <p role="alert" className="text-sm leading-6 text-error">{saveError}</p>}
-      {saved ? <p role="status" className="rounded-control bg-secondary p-3 text-sm font-semibold text-success">Saved {drafts.length} {drafts.length === 1 ? 'transaction' : 'transactions'} successfully. Your dashboard and history are updated.</p> : <p className="text-xs text-muted">Check every field. Only the remaining proposals will be saved after you confirm.</p>}
-      <button type="button" disabled={saved || saving || drafts.length === 0} onClick={confirm} className="min-h-12 w-full rounded-control bg-primary px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{saved ? 'Transactions saved' : saving ? 'Saving…' : 'Confirm and save all'}</button>
+      {saved ? <p role="status" className="rounded-control bg-secondary p-3 text-sm font-semibold text-success">{t("Saved ")}{drafts.length} {drafts.length === 1 ? t("transaction") : t("transactions")}{t(" successfully. Your dashboard and history are updated.")}</p> : <p className="text-xs text-muted">{t("Check every field. Only the remaining proposals will be saved after you confirm.")}</p>}
+      <button type="button" disabled={saved || saving || drafts.length === 0} onClick={confirm} className="min-h-12 w-full rounded-control bg-primary px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{saved ? t("Transactions saved") : saving ? t("Saving…") : t("Confirm and save all")}</button>
     </div>
   )
 }

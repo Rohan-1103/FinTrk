@@ -1,5 +1,6 @@
 export class AssistantRequestError extends Error { constructor(message:string,readonly conversation:import('@fintrk/transactions').ConversationStamp|null=null){super(message)} }
 import { z } from 'zod'
+import {loadPreferences} from './preferences'
 import { conversationStampSchema, interpretationRequestSchema, interpretationResponseSchema, type ClarificationContext, type InterpretationResponse, type TransactionProposal } from '@fintrk/transactions'
 
 const healthResponseSchema = z.object({ status: z.literal('ok') })
@@ -29,8 +30,9 @@ export async function transcribeAudio(audio: Blob, signal: AbortSignal): Promise
   const body = new FormData()
   body.append('audio', audio, `recording.${extension}`)
   let response: Response
+  let voiceLanguage='Automatic';try{voiceLanguage=loadPreferences().voiceLanguage}catch{/* Use multilingual detection until preferences load. */}
   try {
-    response = await fetch('/api/voice/transcribe', { method: 'POST', body, headers: { Accept: 'application/json' }, signal })
+    response = await fetch('/api/voice/transcribe', { method: 'POST', body, headers: { Accept: 'application/json',...(voiceLanguage!=='Automatic'?{'X-FinTrk-Voice-Language':voiceLanguage}:{}) }, signal })
   } catch (error) {
     if (signal.aborted) throw error
     throw new Error('Unable to reach the transcription service. Check your connection and try again, or type your command.')

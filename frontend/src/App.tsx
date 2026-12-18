@@ -7,10 +7,12 @@ import TransactionsPage from './TransactionsPage'
 import GoalsPage from './GoalsPage'
 import ProfilePage from './ProfilePage'
 import Appearance from './Appearance'
+import {usePersonalization} from './preferences'
 import { useEffect } from 'react'
 import { useAuthentication,refreshAuthentication } from './authentication'
 
 export function ApplicationRoutes() {
+  usePersonalization()
   const authentication = useAuthentication()
   useEffect(() => {
     const refresh = () => { void refreshAuthentication() }

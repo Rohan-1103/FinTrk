@@ -1,0 +1,1298 @@
+{
+  "now": "2026-12-04T10:00:00.000Z",
+  "policy": "Synthetic evaluation fixtures only. Refunds/reimbursements received are income; paid refunds are expense. Explicit personal share only. Part-of-day date has no asserted exact time.",
+  "cases": [
+    {
+      "id": "S23-001",
+      "language": "English",
+      "feature": "number words",
+      "text": "Spent forty rupees on chai.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-002",
+      "language": "English",
+      "feature": "scaled amount",
+      "text": "Paid 1.5k for groceries via UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 150000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-003",
+      "language": "English",
+      "feature": "scaled amount",
+      "text": "Received 2 thousand as salary via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 200000,
+            "category": "Salary",
+            "paymentMethod": "Bank Transfer",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-004",
+      "language": "English",
+      "feature": "lakh amount",
+      "text": "Received one lakh twenty five thousand as salary.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 12500000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-005",
+      "language": "English",
+      "feature": "number words",
+      "text": "Spent two hundred and fifty on lunch.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-006",
+      "language": "English",
+      "feature": "straightforward",
+      "text": "Spent 40.25 on tea via Cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4025,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-007",
+      "language": "Hinglish",
+      "feature": "regional number",
+      "text": "Aaj chai pe chalis rupees spend kiye.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-008",
+      "language": "Hinglish",
+      "feature": "regional number",
+      "text": "Auto ke liye pachaas rupaye diye.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-009",
+      "language": "Hindi",
+      "feature": "regional number",
+      "text": "मैंने चाय पर चालीस रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-010",
+      "language": "Hindi",
+      "feature": "regional fraction",
+      "text": "मैंने सब्जियों पर डेढ़ सौ रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-011",
+      "language": "Hindi",
+      "feature": "regional number",
+      "text": "मैंने किराने पर दो सौ पचास रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-012",
+      "language": "Hindi",
+      "feature": "lakh amount",
+      "text": "मुझे एक लाख रुपये वेतन मिला।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-013",
+      "language": "Hindi",
+      "feature": "regional payment",
+      "text": "मैंने बस पर पचास रुपये नकद खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-014",
+      "language": "Hindi",
+      "feature": "relative date",
+      "text": "कल मैंने दूध पर साठ रुपये खर्च किए थे।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-015",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मी चहावर चाळीस रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-016",
+      "language": "Marathi",
+      "feature": "regional fraction",
+      "text": "मी भाजीसाठी दीडशे रुपये दिले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-017",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मला पन्नास हजार रुपये पगार मिळाला.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-018",
+      "language": "Marathi",
+      "feature": "regional payment",
+      "text": "मी बससाठी पन्नास रुपये रोख दिले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-019",
+      "language": "Marathi",
+      "feature": "regional number",
+      "text": "मी किराण्यावर दोनशे रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-020",
+      "language": "Marathi",
+      "feature": "relative date",
+      "text": "काल मी औषधांवर शंभर रुपये खर्च केले.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000,
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-021",
+      "language": "Gujarati",
+      "feature": "regional number",
+      "text": "મેં ચા માટે ચાલીસ રૂપિયા ખર્ચ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-022",
+      "language": "Gujarati",
+      "feature": "regional fraction",
+      "text": "મેં શાકભાજી માટે દોઢસો રૂપિયા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-023",
+      "language": "Gujarati",
+      "feature": "lakh amount",
+      "text": "મને એક લાખ રૂપિયા પગાર મળ્યો.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-024",
+      "language": "Gujarati",
+      "feature": "regional payment",
+      "text": "મેં બસ માટે પચાસ રૂપિયા રોકડા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-025",
+      "language": "Gujarati",
+      "feature": "regional number",
+      "text": "મેં કરિયાણા માટે બસો રૂપિયા ખર્ચ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-026",
+      "language": "Gujarati",
+      "feature": "relative date",
+      "text": "ગઈકાલે મેં દૂધ માટે સાઠ રૂપિયા આપ્યા.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-027",
+      "language": "Bengali",
+      "feature": "regional number",
+      "text": "আমি চায়ের জন্য চল্লিশ টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-028",
+      "language": "Bengali",
+      "feature": "regional fraction",
+      "text": "আমি সবজির জন্য দেড়শো টাকা দিয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-029",
+      "language": "Bengali",
+      "feature": "lakh amount",
+      "text": "আমি এক লাখ টাকা বেতন পেয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000000,
+            "category": "Salary",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-030",
+      "language": "Bengali",
+      "feature": "regional payment",
+      "text": "আমি বাসে পঞ্চাশ টাকা নগদ দিয়েছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-031",
+      "language": "Bengali",
+      "feature": "regional number",
+      "text": "আমি বাজারে দুইশো টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-032",
+      "language": "Bengali",
+      "feature": "relative date",
+      "text": "গতকাল আমি ওষুধে একশো টাকা খরচ করেছি।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 10000,
+            "category": "Health",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-033",
+      "language": "English",
+      "feature": "multiple transactions",
+      "text": "Spent 40 on chai and 50 on bus.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-034",
+      "language": "English",
+      "feature": "daily summary",
+      "text": "Today I spent 40 on chai, 200 on groceries and 80 on an auto.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          },
+          {
+            "amountPaise": 8000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-035",
+      "language": "English",
+      "feature": "daily summary",
+      "text": "Daily expenses: tea 40, bus 50, vegetables 150.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-036",
+      "language": "Hindi",
+      "feature": "daily summary",
+      "text": "आज चाय पर चालीस, बस पर पचास और सब्जियों पर डेढ़ सौ रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 5000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 15000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-037",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Spent 75 on coffee yesterday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 7500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-038",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Spent 500 on petrol day before yesterday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-02"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-039",
+      "language": "English",
+      "feature": "relative date",
+      "text": "Paid 800 for groceries last Monday.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 80000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-11-30"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-040",
+      "language": "English",
+      "feature": "part of day",
+      "text": "Spent 300 on dinner yesterday evening.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-03"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-041",
+      "language": "English",
+      "feature": "part of day",
+      "text": "Paid 20 for tea today morning.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 2000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense",
+            "date": "2026-12-04"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-042",
+      "language": "English",
+      "feature": "split payment",
+      "text": "Paid 500 for groceries, 300 by UPI and 200 cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-043",
+      "language": "English",
+      "feature": "split payment",
+      "text": "Paid 1000 for groceries: 600 cash and 400 via Debit Card.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 60000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 40000,
+            "category": "Groceries",
+            "paymentMethod": "Debit Card",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-044",
+      "language": "Hindi",
+      "feature": "split payment",
+      "text": "किराने पर 500 रुपये दिए, 300 UPI से और 200 नकद।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          },
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-045",
+      "language": "English",
+      "feature": "personal share",
+      "text": "Dinner was 1200, split between four people, my share was 300.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-046",
+      "language": "English",
+      "feature": "personal share",
+      "text": "Our taxi cost 900; my share was 250 and I paid it in cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Transport",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-047",
+      "language": "Hindi",
+      "feature": "personal share",
+      "text": "खाना 1200 का था, मेरा हिस्सा 300 था और मैंने नकद दिया।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-048",
+      "language": "English",
+      "feature": "reimbursement",
+      "text": "Received 500 as reimbursement for transport via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Bank Transfer",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-049",
+      "language": "English",
+      "feature": "refund",
+      "text": "Received a refund of 200 for returned groceries through UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "UPI",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-050",
+      "language": "English",
+      "feature": "refund",
+      "text": "Paid a refund of 300 to a customer via Bank Transfer.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 30000,
+            "category": "Business",
+            "paymentMethod": "Bank Transfer",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-051",
+      "language": "Hindi",
+      "feature": "reimbursement",
+      "text": "मुझे यात्रा खर्च की 500 रुपये प्रतिपूर्ति मिली।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 50000,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "income"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-052",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Chai 40, sorry 35 rupees.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-053",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Spent 400, no 450 rupees on groceries.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 45000,
+            "category": "Groceries",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-054",
+      "language": "Hindi",
+      "feature": "self correction",
+      "text": "चाय पर 40 नहीं 35 रुपये खर्च किए।",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-055",
+      "language": "English",
+      "feature": "self correction",
+      "text": "Paid fifty, sorry forty five for the bus.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 4500,
+            "category": "Transport",
+            "paymentMethod": "Unspecified",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-056",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 60 for coffee using GPay UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 6000,
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-057",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 150 for lunch through PhonePe UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 15000,
+            "category": "Food & Drink",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-058",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 200 for groceries from my Paytm wallet.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 20000,
+            "category": "Groceries",
+            "paymentMethod": "Wallet",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-059",
+      "language": "English",
+      "feature": "payment alias",
+      "text": "Paid 80 for an auto with Paytm UPI.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 8000,
+            "category": "Transport",
+            "paymentMethod": "UPI",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-060",
+      "language": "English",
+      "feature": "merchant alias",
+      "text": "Spent 250 at Cafe Coffee Day via Cash.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "amountPaise": 25000,
+            "category": "Food & Drink",
+            "paymentMethod": "Cash",
+            "type": "expense"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S23-061",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Spent about 500 on groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "exact amount"
+      }
+    },
+    {
+      "id": "S23-062",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 500 for groceries, 300 by UPI and 100 cash.",
+      "expected": {
+        "status": "clarification",
+        "reason": "split sum mismatch"
+      }
+    },
+    {
+      "id": "S23-063",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Dinner was 1200 split between four people.",
+      "expected": {
+        "status": "clarification",
+        "reason": "personal share or full payment"
+      }
+    },
+    {
+      "id": "S23-064",
+      "language": "Hinglish",
+      "feature": "ambiguous",
+      "text": "Spent 50 on chai kal.",
+      "expected": {
+        "status": "clarification",
+        "reason": "ambiguous relative date"
+      }
+    },
+    {
+      "id": "S23-065",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I will spend 500 on groceries tomorrow.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      }
+    },
+    {
+      "id": "S23-066",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "If I spent 500 on groceries, could I afford rent?",
+      "expected": {
+        "status": "clarification",
+        "reason": "hypothetical"
+      }
+    },
+    {
+      "id": "S23-067",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I might receive 5000 as a reimbursement.",
+      "expected": {
+        "status": "clarification",
+        "reason": "not completed income"
+      }
+    },
+    {
+      "id": "S23-068",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 200 using Paytm.",
+      "expected": {
+        "status": "clarification",
+        "reason": "wallet versus UPI and description"
+      }
+    },
+    {
+      "id": "S23-069",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Paid 100 for coffee by card.",
+      "expected": {
+        "status": "clarification",
+        "reason": "debit versus credit"
+      }
+    },
+    {
+      "id": "S23-070",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "I did not spend 40 on chai.",
+      "expected": {
+        "status": "clarification",
+        "reason": "negated transaction"
+      }
+    },
+    {
+      "id": "S23-071",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Refund 200 for groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "refund direction"
+      }
+    },
+    {
+      "id": "S23-072",
+      "language": "Hindi",
+      "feature": "ambiguous",
+      "text": "कल चाय के लिए पैसे दूँगा।",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned and missing amount"
+      }
+    },
+    {
+      "id": "S23-073",
+      "language": "Marathi",
+      "feature": "ambiguous",
+      "text": "मी उद्या किराण्यासाठी पाचशे रुपये देणार आहे.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      }
+    },
+    {
+      "id": "S23-074",
+      "language": "Gujarati",
+      "feature": "ambiguous",
+      "text": "હું કાલે કરિયાણા માટે પાંચસો રૂપિયા આપીશ.",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      }
+    },
+    {
+      "id": "S23-075",
+      "language": "Bengali",
+      "feature": "ambiguous",
+      "text": "আমি কাল বাজারে পাঁচশো টাকা খরচ করব।",
+      "expected": {
+        "status": "clarification",
+        "reason": "planned purchase"
+      }
+    },
+    {
+      "id": "S23-076",
+      "language": "English",
+      "feature": "ambiguous",
+      "text": "Spent 40 or 50 on tea.",
+      "expected": {
+        "status": "clarification",
+        "reason": "alternative amounts"
+      }
+    },
+    {
+      "id": "S23-077",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "How much did I spend yesterday?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "S23-078",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "What was my income last month?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "S23-079",
+      "language": "Hindi",
+      "feature": "query versus logging",
+      "text": "इस महीने कुल खर्च कितना है?",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "S23-080",
+      "language": "English",
+      "feature": "query versus logging",
+      "text": "Only groceries.",
+      "expected": {
+        "status": "clarification",
+        "reason": "no active context"
+      }
+    }
+  ]
+}

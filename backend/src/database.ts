@@ -5,6 +5,7 @@ import {recurringStateSchema,recurringRuleSchema,recurringOccurrenceSchema,recur
 import {checkPlanSnapshot,validatePlanMutation,validateAllocations,contributionValue} from '@fintrk/transactions/planning'
 import type {PlanMutation,GoalState} from '@fintrk/transactions'
 import Database from 'better-sqlite3'
+import type {AIState} from './aiUsage.ts'
 import {recoverable, validateRefunds} from '@fintrk/transactions/transactionManagement'
 import {createBudgetGoal,materializeBudget,updateBudgetGoal,renewBudgetGoal,sameGoalSettings} from '@fintrk/transactions/budgetCalculations'
 import { createHash } from 'node:crypto'
@@ -17,6 +18,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
   db.pragma('foreign_keys = ON')
   db.pragma('journal_mode = WAL')
   db.pragma('busy_timeout = 5000')
+  db.exec(`CREATE TABLE IF NOT EXISTS ai_usage (singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,state TEXT NOT NULL); INSERT OR IGNORE INTO ai_usage VALUES(1,0,'{"events":[]}');`)
   db.exec(`
     CREATE TABLE IF NOT EXISTS guest_sessions (id TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS transactions (
@@ -104,9 +106,10 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     contributions: db.prepare('SELECT id, goalId, amountPaise, date, direction FROM goal_contributions WHERE guest_id=? ORDER BY sequence').all(guest).map(readContribution),
   }))
   if(!(db.pragma('table_info(profiles)') as {name:string}[]).some(column=>column.name==='appearance'))db.exec("ALTER TABLE profiles ADD COLUMN appearance TEXT CHECK(appearance IN ('light','dark','system'))")
+  if(!(db.pragma('table_info(profiles)') as {name:string}[]).some(column=>column.name==='personalization'))db.exec("ALTER TABLE profiles ADD COLUMN personalization TEXT CHECK(personalization IS NULL OR json_valid(personalization))")
   const getProfile = (guest: string): Profile => {
-    const row = db.prepare('SELECT displayName, voiceLanguage, appearance FROM profiles WHERE guest_id=?').get(guest)
-    return row ? profileSchema.parse({...row as object,...((row as {appearance:string|null}).appearance===null?{appearance:undefined}:{})}) : { ...defaultProfile }
+    const row = db.prepare('SELECT displayName, voiceLanguage, appearance, personalization FROM profiles WHERE guest_id=?').get(guest) as {displayName:string;voiceLanguage:string;appearance:string|null;personalization:string|null}|undefined
+    return row ? profileSchema.parse({...row,appearance:row.appearance??undefined,personalization:row.personalization?JSON.parse(row.personalization):undefined}) : { ...defaultProfile }
   }
   const ensureSavings = (guest: string, goal: Goal) => {
     if (goal.type !== 'savings' && db.prepare('SELECT id FROM goal_contributions WHERE guest_id=? AND goalId=? LIMIT 1').get(guest, goal.id)) throw new DatabaseConflict('A goal with contributions must remain a savings goal.')
@@ -121,6 +124,8 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
   }
   db.exec(`CREATE TABLE IF NOT EXISTS google_sheets(guest_id TEXT PRIMARY KEY REFERENCES guest_sessions(id) ON DELETE CASCADE,data TEXT,lease_token TEXT,lease_until INTEGER NOT NULL DEFAULT 0) STRICT;`)
   const service = {
+    readAIUsage:():{revision:number;state:AIState}=>{const row=db.prepare('SELECT revision,state FROM ai_usage WHERE singleton=1').get() as {revision:number;state:string};return {revision:row.revision,state:JSON.parse(row.state)}},
+    saveAIUsage:(revision:number,state:AIState)=>db.prepare('UPDATE ai_usage SET revision=revision+1,state=? WHERE singleton=1 AND revision=?').run(JSON.stringify(state),revision).changes===1,
     close: () => { db.close() },
     getSheetsData:(guest:string):string|null=>{const row=db.prepare('SELECT data FROM google_sheets WHERE guest_id=?').get(guest) as {data:string|null}|undefined;return row?.data??null},
     acquireSheetsLease:db.transaction((guest:string,token:string,now:number):string|null=>{
@@ -207,7 +212,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     notificationState,
     evaluateNotifications:db.transaction((guest:string):NotificationState=>{
       const state=notificationState(guest),now=new Date(clock())
-      const candidates=budgetAction(()=>evaluateAlerts({records:list(guest),goals:goalState(guest),recurring:recurringState(guest),preferences:state.preferences},now))
+      const candidates=budgetAction(()=>evaluateAlerts({records:list(guest),goals:goalState(guest),recurring:recurringState(guest),preferences:state.preferences},now,getProfile(guest).personalization?.weekStart??1))
       const items=mergeAlerts(state.items,candidates,now)
       const write=db.prepare('INSERT INTO notifications(guest_id,key,data) VALUES(?,?,?) ON CONFLICT(guest_id,key) DO UPDATE SET data=excluded.data')
       for(const item of items)write.run(guest,item.key,JSON.stringify(item))
@@ -279,7 +284,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     getProfile,
     updateProfile: (guest: string, patch: Partial<Profile>) => {
       const item = profileSchema.parse({ ...getProfile(guest), ...patch })
-      db.prepare('INSERT INTO profiles (guest_id,displayName,voiceLanguage,appearance) VALUES (?,?,?,?) ON CONFLICT(guest_id) DO UPDATE SET displayName=excluded.displayName,voiceLanguage=excluded.voiceLanguage,appearance=excluded.appearance').run(guest,item.displayName,item.voiceLanguage,item.appearance??null)
+      db.prepare('INSERT INTO profiles (guest_id,displayName,voiceLanguage,appearance,personalization) VALUES (?,?,?,?,?) ON CONFLICT(guest_id) DO UPDATE SET displayName=excluded.displayName,voiceLanguage=excluded.voiceLanguage,appearance=excluded.appearance,personalization=excluded.personalization').run(guest,item.displayName,item.voiceLanguage,item.appearance??null,item.personalization?JSON.stringify(item.personalization):null)
       return item
     },
     resetGuest: db.transaction((guest: string) => {

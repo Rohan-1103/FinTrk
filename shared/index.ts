@@ -185,7 +185,18 @@ export const interpretationResponseSchema = z.discriminatedUnion('status', [
 export type InterpretationResponse = z.infer<typeof interpretationResponseSchema>
 
 export const voiceLanguages = ['Automatic', 'English', 'Hindi', 'Hinglish', 'Marathi', 'Gujarati', 'Bengali'] as const
-export const profileSchema = z.object({ displayName: z.string().trim().max(80), voiceLanguage: z.enum(voiceLanguages), appearance:z.enum(['light','dark','system']).optional() }).strict()
+export const normalizeAliasPhrase=(value:string)=>value.normalize('NFKC').toLowerCase().trim().replace(/[.!?,।]+$/u,'').replace(/\s+/gu,' ').trim()
+export const aliasSchema=z.object({phrase:z.string().trim().min(1).max(80).refine(value=>normalizeAliasPhrase(value).length>0,'Enter an alias phrase, not punctuation alone.'),description:z.string().trim().min(1).max(200),merchant:z.string().trim().max(120).optional(),category:z.enum(categories).optional(),paymentMethod:z.enum(paymentMethods).optional()}).strict()
+export const personalizationSchema=z.object({
+ interfaceLanguage:z.enum(['en','hi','mr']).default('en'),assistantLanguage:z.enum(voiceLanguages).default('Automatic'),
+ dashboardPeriod:z.enum(['today','week','month','year']).default('month'),preferredPaymentMethod:z.enum(paymentMethods).default('Unspecified'),
+ weekStart:z.union([z.literal(0),z.literal(1),z.literal(6)]).default(1),textSize:z.enum(['standard','large','extra-large']).default('standard'),
+ reducedMotion:z.enum(['system','reduce']).default('system'),highContrast:z.boolean().default(false),simplifiedDashboard:z.boolean().default(false),
+ aliases:z.array(aliasSchema).max(30).default([]),
+}).strict().superRefine((value,ctx)=>{const seen=new Set<string>();for(const alias of value.aliases){const key=normalizeAliasPhrase(alias.phrase);if(seen.has(key))ctx.addIssue({code:'custom',message:'Alias phrases must be unique.',path:['aliases']});seen.add(key)}})
+export type Personalization=z.infer<typeof personalizationSchema>
+export const defaultPersonalization:Personalization=personalizationSchema.parse({})
+export const profileSchema = z.object({ displayName: z.string().trim().max(80), voiceLanguage: z.enum(voiceLanguages), appearance:z.enum(['light','dark','system']).optional(),personalization:personalizationSchema.optional() }).strict()
 export type Profile = z.infer<typeof profileSchema>
 export const defaultProfile: Profile = { displayName: '', voiceLanguage: 'Automatic' }
 

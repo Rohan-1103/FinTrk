@@ -8,8 +8,8 @@ const day=86400000
 const shift=(date:string,days:number)=>new Date(Date.parse(`${date}T00:00Z`)+days*day).toISOString().slice(0,10)
 const safe=(amount:bigint)=>{if(amount>BigInt(Number.MAX_SAFE_INTEGER)||amount< -BigInt(Number.MAX_SAFE_INTEGER))throw new RangeError('Insight totals exceed the supported amount range.');return Number(amount)}
 const sum=(values:readonly number[])=>safe(values.reduce((total,value)=>{if(!Number.isSafeInteger(value))throw new RangeError('Invalid insight amount.');return total+BigInt(value)},0n))
-export function insightsRange(period:InsightsPeriod,now:Date,custom?:ReportingRange):ReportingRange{
- if(period!=='quarter')return getReportingRange(period,now,custom)
+export function insightsRange(period:InsightsPeriod,now:Date,custom?:ReportingRange,weekStart=1):ReportingRange{
+ if(period!=='quarter')return getReportingRange(period,now,custom,weekStart)
  const today=reportingDate(now),month=Math.floor((Number(today.slice(5,7))-1)/3)*3
  const start=`${today.slice(0,4)}-${String(month+1).padStart(2,'0')}-01`,end=new Date(`${start}T00:00Z`)
  end.setUTCMonth(end.getUTCMonth()+3);end.setUTCDate(0)

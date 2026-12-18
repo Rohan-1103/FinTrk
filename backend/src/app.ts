@@ -18,10 +18,13 @@ import { createGuestDataRouter } from './guestDataRoutes.ts'
 import { createAuthentication,AuthFailure,type AuthProvider } from './authentication.ts'
 import { AssistantContexts } from './assistantContext.ts'
 import { createAuthRouter } from './authRoutes.ts'
+import {AIUsage} from './aiUsage.ts'
+import {createGuestRouter} from './guestSession.ts'
 
 export function createApp(config: ServerConfig = readConfig(), transcribe: TranscribeAudio = createGroqTranscriber(config), interpret: InterpretText = createGroqInterpreter(config), clock: () => Date = () => new Date(), database: Repository = createStorage(config, ':memory:'), authProvider?: AuthProvider, frontendDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),googleTransport:typeof fetch=fetch) {
   const application = express()
   const contexts = new AssistantContexts(config.ASSISTANT_CONTEXT_TTL_SECONDS, () => clock().getTime())
+  const usage=new AIUsage(database,config)
   application.disable('x-powered-by')
   if (config.TRUST_PROXY === '1') application.set('trust proxy', 1)
 
@@ -31,9 +34,9 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
   application.get('/api/assistant/status', (_request, response) => {
     response.set('Cache-Control', 'no-store').json({ configured: Boolean(config.GROQ_API_KEY) })
   })
-  application.use('/api/voice', createVoiceRouter(config, transcribe))
   const authentication = createAuthentication(config,database,authProvider,() => clock().getTime())
-  application.use('/api/assistant', authentication.guard, createAssistantRouter(config, interpret, clock, database, contexts))
+  application.use('/api/voice',authentication.guard,createGuestRouter(database,true),(_req,res,next)=>usage.run(res.locals.guest,next),createVoiceRouter(config, transcribe))
+  application.use('/api/assistant', authentication.guard, createAssistantRouter(config, interpret, clock, database, contexts,usage))
   application.use('/api/auth',createAuthRouter(authentication,database))
   application.use('/api/sheets',createSheetsRouter(config,database,authentication.guard,clock,googleTransport))
   application.use('/api/transactions',authentication.guard,createTransactionRouter(database, contexts))

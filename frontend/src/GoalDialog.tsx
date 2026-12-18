@@ -1,3 +1,4 @@
+import {t} from './i18n'
 import { useRef, useState, type FormEvent } from 'react'
 import Modal from './Modal'
 import { amountForInput, amountInputSchema, categories } from './transactionModel'
@@ -49,22 +50,22 @@ export default function GoalDialog({ goal, hasContributions = false, onClose,onR
 
   return <Modal title={goal ? 'Edit goal' : 'Create goal'} onClose={onClose}>
     <form noValidate onSubmit={submit} className="space-y-4">
-      <label className="block text-sm font-medium">Goal name<input maxLength={80} value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} className={inputClass} /></label>
+      <label className="block text-sm font-medium">{t("Goal name")}<input maxLength={80} value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === ' ') event.stopPropagation() }} className={inputClass} /></label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium">Goal type<select disabled={Boolean(onReview)||hasContributions||Boolean(goal?.budget)} value={type} onChange={event => {setType(event.target.value as Goal['type']);if(event.target.value==='savings'&&period==='weekly')changePeriod('monthly')}} className={inputClass}><option value="savings">Savings goal</option><option value="spending">Spending limit</option></select></label>
-        <label className="text-sm font-medium">Target amount (₹)<input inputMode="decimal" value={amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) setAmount(event.target.value) }} className={inputClass} /></label>
+        <label className="text-sm font-medium">{t("Goal type")}<select disabled={Boolean(onReview)||hasContributions||Boolean(goal?.budget)} value={type} onChange={event => {setType(event.target.value as Goal['type']);if(event.target.value==='savings'&&period==='weekly')changePeriod('monthly')}} className={inputClass}><option value="savings">{t("Savings goal")}</option><option value="spending">{t("Spending limit")}</option></select></label>
+        <label className="text-sm font-medium">{t("Target amount (₹)")}<input inputMode="decimal" value={amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) setAmount(event.target.value) }} className={inputClass} /></label>
       </div>
-      {hasContributions && <p className="text-xs text-muted">This goal has contributions, so its savings type is preserved.</p>}
-      <label className="block text-sm font-medium">Period<select disabled={started} value={period} onChange={event => changePeriod(event.target.value as Goal['period'])} className={inputClass}>{type==='spending'&&<option value="weekly">Weekly</option>}<option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="custom">Custom range</option></select></label>
+      {hasContributions && <p className="text-xs text-muted">{t("This goal has contributions, so its savings type is preserved.")}</p>}
+      <label className="block text-sm font-medium">{t("Period")}<select disabled={started} value={period} onChange={event => changePeriod(event.target.value as Goal['period'])} className={inputClass}>{type==='spending'&&<option value="weekly">{t("Weekly")}</option>}<option value="monthly">{t("Monthly")}</option><option value="yearly">{t("Yearly")}</option><option value="custom">{t("Custom range")}</option></select></label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium">Start date<input disabled={started} type="date" value={start} onChange={event => { if (period === 'custom') setStart(event.target.value); else changePeriod(period, event.target.value) }} className={inputClass} /></label>
-        <label className="text-sm font-medium">End date<input disabled={started} type="date" readOnly={period !== 'custom'} value={end} onChange={event => setEnd(event.target.value)} className={inputClass} /></label>
+        <label className="text-sm font-medium">{t("Start date")}<input disabled={started} type="date" value={start} onChange={event => { if (period === 'custom') setStart(event.target.value); else changePeriod(period, event.target.value) }} className={inputClass} /></label>
+        <label className="text-sm font-medium">{t("End date")}<input disabled={started} type="date" readOnly={period !== 'custom'} value={end} onChange={event => setEnd(event.target.value)} className={inputClass} /></label>
       </div>
-      <p className="text-xs leading-5 text-muted">Dates use Asia/Kolkata. Monthly and yearly goals use the full calendar period of the start date. Progress includes only entries within the goal dates.</p>
-      {type === 'spending' && <label className="block text-sm font-medium">Expense category (optional)<select value={category ?? ''} onChange={event => setCategory((event.target.value || null) as Goal['category'])} className={inputClass}><option value="">All expense categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>}
-      {type==='spending'&&<fieldset className="space-y-3 rounded-control border border-line p-3 text-sm"><legend className="px-1 font-medium">Budget settings</legend><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={repeat} onChange={event=>setRepeat(event.target.checked)}/>Repeat automatically each period</label><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={rollover} onChange={event=>setRollover(event.target.checked)}/>Roll over positive unused budget</label>{repeat&&<label className="block">Repeat until (optional)<input type="date" min={end} value={activeUntil} onChange={event=>setActiveUntil(event.target.value)} className={inputClass}/></label>}<p className="text-xs leading-5 text-muted">Weeks run Monday–Sunday. Repeating end dates must finish a full period. Custom budgets repeat for the same number of days. Overspending never carries forward. Started dates/frequency and closed-period settings are retained in history; edits affect the current and future periods.</p></fieldset>}
+      <p className="text-xs leading-5 text-muted">{t("Dates use Asia/Kolkata. Monthly and yearly goals use the full calendar period of the start date. Progress includes only entries within the goal dates.")}</p>
+      {type === 'spending' && <label className="block text-sm font-medium">{t("Expense category (optional)")}<select value={category ?? ''} onChange={event => setCategory((event.target.value || null) as Goal['category'])} className={inputClass}><option value="">{t("All expense categories")}</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>}
+      {type==='spending'&&<fieldset className="space-y-3 rounded-control border border-line p-3 text-sm"><legend className="px-1 font-medium">{t("Budget settings")}</legend><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={repeat} onChange={event=>setRepeat(event.target.checked)}/>{t("Repeat automatically each period")}</label><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={rollover} onChange={event=>setRollover(event.target.checked)}/>{t("Roll over positive unused budget")}</label>{repeat&&<label className="block">{t("Repeat until (optional)")}<input type="date" min={end} value={activeUntil} onChange={event=>setActiveUntil(event.target.value)} className={inputClass}/></label>}<p className="text-xs leading-5 text-muted">{t("Weeks run Monday–Sunday. Repeating end dates must finish a full period. Custom budgets repeat for the same number of days. Overspending never carries forward. Started dates/frequency and closed-period settings are retained in history; edits affect the current and future periods.")}</p></fieldset>}
       {error && <p role="alert" className="text-sm text-error">{error}</p>}
-      <div className="flex justify-end gap-3 border-t border-line pt-4"><button type="button" onClick={onClose} className={cancelClass}>Cancel</button><button type="submit" disabled={saving} className={saveClass}>{saving ? 'Saving…' : onReview?'Use revised plan':'Save goal'}</button></div>
+      <div className="flex justify-end gap-3 border-t border-line pt-4"><button type="button" onClick={onClose} className={cancelClass}>{t("Cancel")}</button><button type="submit" disabled={saving} className={saveClass}>{saving ? t("Saving…") : onReview?t("Use revised plan"):t("Save goal")}</button></div>
     </form>
   </Modal>
 }
@@ -86,13 +87,13 @@ export function ContributionDialog({ goal, onClose }: { goal: Goal; onClose: () 
     catch (failure) { setError(failure instanceof Error && failure.message === 'Choose a contribution date within the goal period.' ? failure.message : 'Unable to add the contribution. Your draft is preserved. Check the date and try again.') }
     finally { pending.current = false; setSaving(false) }
   }
-  return <Modal title="Add contribution" onClose={onClose}>
-    <p className="mb-4 text-sm text-muted">Add savings to “{goal.name}”. Contributions are separate from your income and expense transactions.</p>
+  return <Modal title={t("Add contribution")} onClose={onClose}>
+    <p className="mb-4 text-sm text-muted">{t("Add savings to “")}{goal.name}{t("”. Contributions are separate from your income and expense transactions.")}</p>
     <form noValidate onSubmit={submit} className="space-y-4">
-      <label className="block text-sm font-medium">Contribution amount (₹)<input inputMode="decimal" value={amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) setAmount(event.target.value) }} className={inputClass} /></label>
-      <label className="block text-sm font-medium">Contribution date<input type="date" min={goal.startDate} max={goal.endDate} value={date} onChange={event => setDate(event.target.value)} className={inputClass} /></label>
+      <label className="block text-sm font-medium">{t("Contribution amount (₹)")}<input inputMode="decimal" value={amount} onChange={event => { if (/^\d*(\.\d{0,2})?$/.test(event.target.value)) setAmount(event.target.value) }} className={inputClass} /></label>
+      <label className="block text-sm font-medium">{t("Contribution date")}<input type="date" min={goal.startDate} max={goal.endDate} value={date} onChange={event => setDate(event.target.value)} className={inputClass} /></label>
       {error && <p role="alert" className="text-sm text-error">{error}</p>}
-      <div className="flex justify-end gap-3 border-t border-line pt-4"><button type="button" onClick={onClose} className={cancelClass}>Cancel</button><button type="submit" disabled={saving} className={saveClass}>{saving ? 'Saving…' : 'Add contribution'}</button></div>
+      <div className="flex justify-end gap-3 border-t border-line pt-4"><button type="button" onClick={onClose} className={cancelClass}>{t("Cancel")}</button><button type="submit" disabled={saving} className={saveClass}>{saving ? t("Saving…") : t("Add contribution")}</button></div>
     </form>
   </Modal>
 }

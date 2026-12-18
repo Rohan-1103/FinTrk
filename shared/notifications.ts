@@ -20,7 +20,7 @@ export const unreadNotificationCount=(items:readonly FinancialNotification[])=>i
 const shift=(date:string,days:number)=>new Date(Date.parse(`${date}T00:00Z`)+days*86400000).toISOString().slice(0,10)
 const money=(amount:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(amount/100)
 const percent=(value:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:1}).format(value)
-export function evaluateAlerts(source:AlertSource,now:Date):AlertCandidate[]{
+export function evaluateAlerts(source:AlertSource,now:Date,weekStart=1):AlertCandidate[]{
  const preferences=notificationPreferencesSchema.parse(source.preferences),today=reportingDate(now),alerts:AlertCandidate[]=[]
  const add=(type:AlertType,key:string,title:string,body:string,href:string)=>{if(preferences.enabled[type])alerts.push({type,key,title,body,href})}
  for(const goal of source.goals.goals){
@@ -45,7 +45,7 @@ export function evaluateAlerts(source:AlertSource,now:Date):AlertCandidate[]{
  for(const period of ['week','month'] as const){
   const type=period==='week'?'weekly_summary':'monthly_summary'
   if(!preferences.enabled[type])continue
-  const current=getReportingRange(period,now),range=getReportingRange(period,new Date(`${shift(current.start,-1)}T12:00Z`)),records=filterTransactions(source.records,range)
+  const current=getReportingRange(period,now,undefined,weekStart),range=getReportingRange(period,new Date(`${shift(current.start,-1)}T12:00Z`),undefined,weekStart),records=filterTransactions(source.records,range)
   if(!records.length)continue
   const data=calculateFinancials(records,range,now)
   add(type,`${type}:${range.start}`,`${period==='week'?'Weekly':'Monthly'} financial summary`,`${range.start}–${range.end}: income ${money(data.totalIncomePaise)}, net expenditure ${money(data.totalExpensesPaise)}, net savings ${money(data.netSavingsPaise)} across ${records.length} saved transactions. Based on the current saved records.`,`/insights?start=${range.start}&end=${range.end}`)

@@ -1,6 +1,7 @@
 import {offlineAccount,restoreOfflineAccount} from './offlineStorage'
 import { z } from 'zod'
-import { defaultProfile, profileSchema, voiceLanguages, type Profile } from '@fintrk/transactions'
+import {useSyncExternalStore} from 'react'
+import { defaultProfile, defaultPersonalization, profileSchema, voiceLanguages, type Profile } from '@fintrk/transactions'
 import { guestRequest } from './guestApi'
 import { clearGoalSnapshot } from './goalStorage'
 import { clearTransactionSnapshot } from './transactionStorage'
@@ -37,10 +38,12 @@ export function loadPreferences(): Preferences {
   if (!profile || error) throw new Error(error || 'Loading profile…')
   const legacy = localStorage.getItem('fintrk.preferences')
   // Offer an earlier local profile as an editable draft; Save is the explicit transfer.
-  const value = legacy && profile.displayName === '' && profile.voiceLanguage === 'Automatic' ? (() => { const old = preferencesSchema.parse(JSON.parse(legacy)); return { displayName: old.displayName, voiceLanguage: old.voiceLanguage } })() : profile
+  const value = legacy && profile.displayName === '' && profile.voiceLanguage === 'Automatic' ? (() => { const old = preferencesSchema.parse(JSON.parse(legacy)); return { ...profile,displayName: old.displayName, voiceLanguage: old.voiceLanguage } })() : profile
   return { ...value, appearance: loadAppearance() }
 }
 export function profileIsLoading() { return !profile && !error }
+export function getPersonalization(){return profile?.personalization??defaultPersonalization}
+export function usePersonalization(){return useSyncExternalStore(subscribeToAppearance,getPersonalization,getPersonalization)}
 export function invalidatePreferences() { generation++;refreshing=null;profile = null; error = ''; window.dispatchEvent(new Event(eventName)) }
 export function refreshPreferences() {
   if (refreshing) return refreshing
@@ -65,7 +68,7 @@ export function savePreferences(preferences: Preferences) {
   const value = preferencesSchema.parse(preferences)
   const requestGeneration=generation
   const revision=++appearanceRevision
-  return guestRequest('/profile',{ method: 'PATCH',body: JSON.stringify({ displayName: value.displayName,voiceLanguage: value.voiceLanguage,appearance:value.appearance }) }).then(data => {
+  return guestRequest('/profile',{ method: 'PATCH',body: JSON.stringify(value) }).then(data => {
     if(requestGeneration!==generation)throw new Error('The active profile changed. Reload preferences before saving.')
     profile = profileSchema.parse(data); error = ''
     if(revision===appearanceRevision)saveAppearance(value.appearance)

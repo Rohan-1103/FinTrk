@@ -30,12 +30,13 @@ export function validateRange(range: ReportingRange): ReportingRange {
   return range
 }
 
-export function getReportingRange(period: DatePeriod, now: Date, custom?: ReportingRange): ReportingRange {
+export function getReportingRange(period: DatePeriod, now: Date, custom?: ReportingRange,weekStart=1): ReportingRange {
   const today = reportingDate(now)
   switch (period) {
     case 'today': return { start: today, end: today }
     case 'week': {
-      const start = shiftDay(today, -((parseDay(today).getUTCDay() + 6) % 7))
+      if(!Number.isInteger(weekStart)||weekStart<0||weekStart>6)throw new RangeError('Choose a valid week start.')
+      const start = shiftDay(today, -((parseDay(today).getUTCDay() - weekStart + 7) % 7))
       return { start, end: shiftDay(start, 6) }
     }
     case 'month': {

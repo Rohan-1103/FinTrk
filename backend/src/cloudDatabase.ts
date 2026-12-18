@@ -11,6 +11,7 @@ import {validatePlanMutation,validateAllocations} from '@fintrk/transactions/pla
 import { DatabaseConflict, DatabaseNotFound } from './database.ts'
 import { DatabaseInvalid, DatabaseUnavailable, type Repository } from './repository.ts'
 import type { ServerConfig } from './config.ts'
+import type {AIState} from './aiUsage.ts'
 
 const guestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 const transactionsSchema = z.array(transactionSchema)
@@ -29,6 +30,13 @@ export function guestAccessToken(guest: string, secret: string, now = Date.now()
 export function accountOwner(userId: string) { return createHash('sha256').update(`account:${uuid.parse(userId)}`).digest('hex') }
 export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string },clock:()=>Date=()=>new Date()): Repository {
   if (config.storageMode !== 'supabase' || !config.SUPABASE_URL || !config.SUPABASE_ANON_KEY || !config.SUPABASE_JWT_SECRET) throw new Error('Complete Supabase configuration is required.')
+  async function aiUsage(operation:'read'|'save',revision=0,state:AIState={events:[]}){
+    if(!config.SUPABASE_SERVICE_ROLE_KEY)throw new DatabaseUnavailable()
+    const client=createClient(config.SUPABASE_URL!,config.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:transport}})
+    const {data,error}=await client.rpc('fintrk_ai_usage',{p_operation:operation,p_revision:revision,p_state:state}).abortSignal(AbortSignal.timeout(10000))
+    if(error)throw new DatabaseUnavailable()
+    return data
+  }
   async function execute(guest: string, operation: string, payload: unknown = {}, rpc = 'fintrk_execute') {
     guestSchema.parse(guest)
     if (identity && guest !== accountOwner(identity.userId)) throw new DatabaseUnavailable()
@@ -84,7 +92,8 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     await budgetState(guest)
     for(let attempt=0;attempt<3;attempt++){
       const snapshot=output(z.object({records:transactionsSchema,goals:goalStateSchema,recurring:recurringStateSchema,preferences:notificationPreferencesSchema,items:notificationStateSchema.shape.items}),await execute(guest,'snapshot',{},'fintrk_notifications'))
-      const candidates=compute(()=>evaluateAlerts(snapshot,clock()))
+      const profile=output(profileSchema,await execute(guest,'getProfile'))
+      const candidates=compute(()=>evaluateAlerts(snapshot,clock(),profile.personalization?.weekStart??1))
       // CAS compares all source records and the ledger under the owner's SQL lock.
       const items=mergeAlerts(snapshot.items,candidates,clock())
       try{return output(notificationStateSchema,await execute(guest,'evaluate',{expected:snapshot,items},'fintrk_notifications'))}catch(error){if(!(error instanceof DatabaseConflict)||attempt===2)throw error}
@@ -93,6 +102,8 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
   }
   return {
     storageMode: 'supabase',
+    readAIUsage:async()=>await aiUsage('read') as {revision:number;state:AIState},
+    saveAIUsage:async(revision,state)=>await aiUsage('save',revision,state) as boolean,
     getSheetsData:async guest=>output(z.string().nullable(),await execute(guest,'read',{},'fintrk_sheets')),
     acquireSheetsLease:async(guest,token,_now)=>output(z.string().nullable(),await execute(guest,'acquire',{token},'fintrk_sheets')),
     saveSheetsData:async(guest,token,data,_now)=>{output(z.literal(true),await execute(guest,'save',{token,data},'fintrk_sheets'))},
@@ -159,7 +170,7 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     deleteGoal: async (guest,id) => output(goalStateSchema,await execute(guest,'deleteGoal',{ id: uuid.parse(id) },'fintrk_budget')),
     contribute: async (guest,contribution) => output(goalStateSchema,await execute(guest,'contribute',{ contribution: contributionSchema.parse(contribution) },'fintrk_plan')),
     getProfile: async guest => output(profileSchema,await execute(guest,'getProfile')),
-    updateProfile: async (guest,patch) => output(profileSchema,await execute(guest,'updateProfile',{ patch: profileSchema.partial().parse(patch) },patch.appearance!==undefined?'fintrk_profile':'fintrk_execute')),
+    updateProfile: async (guest,patch) => output(profileSchema,await execute(guest,'updateProfile',{ patch: profileSchema.partial().parse(patch) },patch.appearance!==undefined||patch.personalization!==undefined?'fintrk_profile':'fintrk_execute')),
     resetGuest: async guest => { output(z.literal(true),await execute(guest,'resetGuest',{},'fintrk_notifications')) },
   }
 }

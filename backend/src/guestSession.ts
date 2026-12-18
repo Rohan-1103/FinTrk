@@ -2,7 +2,7 @@ import { Router, json } from 'express'
 import { randomBytes, createHash } from 'node:crypto'
 import type { Repository } from './repository.ts'
 
-export function createGuestRouter(database: Repository) {
+export function createGuestRouter(database: Repository, audio=false) {
   const router = Router()
   // Mode-specific cookies keep a switch to an empty cloud database from replacing
   // the existing SQLite guest identity. Neither cookie contains a Supabase JWT.
@@ -13,10 +13,10 @@ export function createGuestRouter(database: Repository) {
     if (req.get('Sec-Fetch-Site') === 'cross-site' || (req.get('Origin') && req.get('Origin') !== `${req.protocol}://${req.get('host')}`)) {
       res.status(403).json({ error: 'Use FinTrk from the same site to access guest data.' }); return
     }
-    if (['POST', 'PATCH'].includes(req.method) && !req.is('application/json')) { res.status(415).json({ error: 'Use application/json.' }); return }
+    if (!audio && ['POST', 'PATCH'].includes(req.method) && !req.is('application/json')) { res.status(415).json({ error: 'Use application/json.' }); return }
     next()
   })
-  router.use(json({ limit: '512kb' }))
+  if(!audio)router.use(json({ limit: '512kb' }))
   router.use(async (req, res, next) => {
     if (res.locals.account) {
       const accountDatabase: Repository = res.locals.repository

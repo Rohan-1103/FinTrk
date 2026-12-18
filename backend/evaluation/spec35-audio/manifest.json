@@ -1,0 +1,355 @@
+{
+  "policy": "Synthetic evaluation only. No production recordings. Not evidence of real speaker/accent performance.",
+  "cases": [
+    {
+      "id": "en-IN-clean",
+      "file": "en-IN-clean.wav",
+      "sha256": "ea1726af827b0526000bbd50205ff9a4dcaf5af0a7d40742adeae19ee7f8026a",
+      "language": "English",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Spent forty rupees on tea.",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-IN-noise",
+      "file": "en-IN-noise.wav",
+      "sha256": "d5ae5702819b93f8cec4fa8ef3f337d968b67f77e6bd1edddb698ad42e1daa17",
+      "language": "English",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "Spent forty rupees on tea.",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-GB-clean",
+      "file": "en-GB-clean.wav",
+      "sha256": "225eb3dbeb72311b9b81599f68ae1298456da4f574f6a873d74570c0915303d3",
+      "language": "English",
+      "voice": "en-GB-SoniaNeural",
+      "text": "Spent forty rupees on tea, sorry, thirty five rupees.",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "en-GB-noise",
+      "file": "en-GB-noise.wav",
+      "sha256": "800a46754b3686fbe5cb0a4feb7a0122f2b2188b0ed03e45df7b740114513ebb",
+      "language": "English",
+      "voice": "en-GB-SoniaNeural",
+      "text": "Spent forty rupees on tea, sorry, thirty five rupees.",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 3500,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi-IN-clean",
+      "file": "hi-IN-clean.wav",
+      "sha256": "e13f83b53a0c1d70fce85bc5f7e31bdc99b0fd33a08e496ad87904ea70d1700f",
+      "language": "Hindi",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "चाय पर चालीस रुपये खर्च किए।",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hi-IN-noise",
+      "file": "hi-IN-noise.wav",
+      "sha256": "f2960299c376ca185f17fd5ae06ed5a7f9da2a8b126a530dd1867866e8c68983",
+      "language": "Hindi",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "चाय पर चालीस रुपये खर्च किए।",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mixed-IN-clean",
+      "file": "mixed-IN-clean.wav",
+      "sha256": "45bd32d87485ab7979a449eb024bbcdc641e82ca15e56420dcef3c5d6427690c",
+      "language": "Hinglish",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "मैंने chai पर forty rupees खर्च किए।",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mixed-IN-noise",
+      "file": "mixed-IN-noise.wav",
+      "sha256": "e009bb29da41c3058e323f9d48ff01bfd1dbf441f04883493e2d2b3d4d69c9d6",
+      "language": "Hinglish",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "मैंने chai पर forty rupees खर्च किए।",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mr-IN-clean",
+      "file": "mr-IN-clean.wav",
+      "sha256": "49c43391809efbe6ac0657940521326805a3080715f7ab70a73bf7943ff51cd4",
+      "language": "Marathi",
+      "voice": "mr-IN-AarohiNeural",
+      "text": "चहावर चाळीस रुपये खर्च केले.",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mr-IN-noise",
+      "file": "mr-IN-noise.wav",
+      "sha256": "c51cfb2241d58ec62094fee0b394a2a6b1bb45c7c6995a534ad719494491b7cc",
+      "language": "Marathi",
+      "voice": "mr-IN-AarohiNeural",
+      "text": "चहावर चाळीस रुपये खर्च केले.",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gu-IN-clean",
+      "file": "gu-IN-clean.wav",
+      "sha256": "263846d8a018f3dd9a1fac9eed11c0afb9960c407a12b935a42b970e70d6a378",
+      "language": "Gujarati",
+      "voice": "gu-IN-DhwaniNeural",
+      "text": "ચા પર ચાલીસ રૂપિયા ખર્ચ્યા.",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "gu-IN-noise",
+      "file": "gu-IN-noise.wav",
+      "sha256": "7f5527e89628d98aefca5c91393f1dea096fb93837febdce16a595144ac27dde",
+      "language": "Gujarati",
+      "voice": "gu-IN-DhwaniNeural",
+      "text": "ચા પર ચાલીસ રૂપિયા ખર્ચ્યા.",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bn-IN-clean",
+      "file": "bn-IN-clean.wav",
+      "sha256": "e05fcee20f6f0d6c4252326c10ced375cc030ec968f04c605237dc8bb94d5862",
+      "language": "Bengali",
+      "voice": "bn-IN-TanishaaNeural",
+      "text": "চায়ে চল্লিশ টাকা খরচ করেছি।",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bn-IN-noise",
+      "file": "bn-IN-noise.wav",
+      "sha256": "8c088d45e30fe1184f4464f32faeeec64967ec1d496e4b7fb705e3e27f00370e",
+      "language": "Bengali",
+      "voice": "bn-IN-TanishaaNeural",
+      "text": "চায়ে চল্লিশ টাকা খরচ করেছি।",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "proposals",
+        "transactions": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified"
+          }
+        ]
+      }
+    },
+    {
+      "id": "query-en-IN-clean",
+      "file": "query-en-IN-clean.wav",
+      "sha256": "e4822a9832321435462b0a42c37751e2d5a4191a26ad1ce408670a1523084366",
+      "language": "English",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "How much did I spend this month?",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "query-en-IN-noise",
+      "file": "query-en-IN-noise.wav",
+      "sha256": "56ec9446d8dca22dcf25946545288d4922a39fdb75ef122dbc442fd2e3c36b02",
+      "language": "English",
+      "voice": "en-IN-NeerjaNeural",
+      "text": "How much did I spend this month?",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "query-hi-IN-clean",
+      "file": "query-hi-IN-clean.wav",
+      "sha256": "131556566e65374773cd26fd5d9add375dc13db67a414c2922d3c1e87003931e",
+      "language": "Hindi",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "इस महीने कुल खर्च कितना है?",
+      "noise": "none",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    },
+    {
+      "id": "query-hi-IN-noise",
+      "file": "query-hi-IN-noise.wav",
+      "sha256": "00829275289d6c67aa02d6edd7b4ba77980c9b233fff7df8f7345f65e7527b0d",
+      "language": "Hindi",
+      "voice": "hi-IN-SwaraNeural",
+      "text": "इस महीने कुल खर्च कितना है?",
+      "noise": "seeded pink noise amplitude 0.025",
+      "provenance": "Synthetic Microsoft Edge TTS; regional voice simulation, not consented human accent evidence.",
+      "expected": {
+        "status": "financial",
+        "transactions": []
+      }
+    }
+  ]
+}

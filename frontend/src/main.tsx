@@ -1,4 +1,5 @@
 import {refreshAuthentication} from './authentication'
+import {profileIsLoading,refreshPreferences} from './preferences'
 import {applyAppearance} from './Appearance'
 import {registerPwa} from './pwa'
 import { StrictMode } from 'react'
@@ -7,6 +8,7 @@ import App from './App'
 import './index.css'
 
 await refreshAuthentication()
+if(profileIsLoading())await refreshPreferences().catch(()=>undefined)
 applyAppearance()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

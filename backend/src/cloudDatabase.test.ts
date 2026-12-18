@@ -41,6 +41,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync(new URL('../migrations/010_google_sheets.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/011_offline_sync.sql',import.meta.url),'utf8'))
   await pg.exec(readFileSync(new URL('../migrations/012_preferences_and_recurring_backfill.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/013_personalization.sql',import.meta.url),'utf8'))
 },30_000)
 afterAll(async () => { await pg.close() })
 
@@ -756,6 +757,27 @@ test('profile appearance persists across independent authenticated sessions, par
  await first.post('/api/auth/sign-out').send({}).expect(200)
  await login(second,users[0].email)
  expect((await second.get('/api/profile').expect(200)).body.appearance).toBe('light')
+})
+
+test('SPEC 34 cloud personalization persists per authenticated user and rejects invalid aliases',async()=>{
+ const {first,second,users,login}=await accountFixture();await login(first);await login(second,users[1].email)
+ const personalization={interfaceLanguage:'hi',assistantLanguage:'Marathi',dashboardPeriod:'week',preferredPaymentMethod:'Cash',weekStart:0,textSize:'extra-large',reducedMotion:'reduce',highContrast:true,simplifiedDashboard:true,aliases:[{phrase:'Daily auto',description:'Office commute',merchant:'Local auto'}]}
+ await first.patch('/api/profile').send({personalization}).expect(200)
+ await first.patch('/api/profile').send({displayName:'Account A'}).expect(200)
+ expect((await first.get('/api/profile')).body.personalization).toEqual(personalization)
+ expect((await second.get('/api/profile')).body.personalization).toBeUndefined()
+ await first.patch('/api/profile').send({personalization:{...personalization,aliases:[...personalization.aliases,...personalization.aliases]}}).expect(400)
+ await first.post('/api/auth/sign-out').send({}).expect(200);await login(second,users[0].email)
+ expect((await second.get('/api/profile')).body.personalization).toEqual(personalization)
+})
+
+test('SPEC 34 explicit guest migration transfers preferences only into an empty account profile',async()=>{
+ const {first,login}=await accountFixture()
+ const personalization={interfaceLanguage:'mr',assistantLanguage:'Hindi',aliases:[{phrase:'Daily auto',description:'Office commute'}]}
+ const saved=(await first.patch('/api/profile').send({appearance:'dark',personalization}).expect(200)).body
+ await login(first)
+ await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(200)
+ expect((await first.get('/api/profile')).body).toEqual(saved)
 })
 
 test('cloud recurring backfill atomically excludes its source, enforces reviewed counts and deduplicates retries',async()=>{

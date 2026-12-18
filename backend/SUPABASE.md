@@ -161,3 +161,13 @@ No hosted migration was executed automatically. Run the local cloudDatabase inte
 ## Appearance and recurring-history refinement
 
 After migrations 001–011, apply `migrations/012_preferences_and_recurring_backfill.sql` once before deploying the corresponding backend. It adds nullable profile appearance (preserving existing profile fields) and authorized, atomic recurring backfill/profile RPCs. These use the existing owner lock, RLS, confirmation receipts and transaction service; no credentials or environment variables change. A failed backfill rolls back the rule, receipt, historical transactions and occurrence ledger together.
+
+
+## SPEC 34 profile personalization
+
+Apply `migrations/013_personalization.sql` once after 001–012 before deploying SPEC 34. It adds nullable profile JSON preferences, retains the authorized profile RPC and wraps the previous service-only atomic guest migration so additional profile fields transfer into an empty account profile. An existing account profile wins. Defaults are applied by the validated shared schema; older rows remain valid. Profile/account caches retain their existing owner isolation. No new credentials, environment variables or financial-table migrations are required. Run the cloudDatabase integration suite before publishing.
+# SPEC 35 usage accounting
+
+Apply [014_ai_usage.sql](migrations/014_ai_usage.sql) after migration 013 before enabling cloud AI. The existing backend-only `SUPABASE_SERVICE_ROLE_KEY` accesses a service-only quota RPC; financial reads/writes continue through the existing owner-authorized repositories. Neither authenticated browser clients nor guests can inspect or rewrite the usage ledger. PostgreSQL compare-and-swap reservations coordinate multiple instances and survive restarts. There is no SQLite fallback when cloud accounting fails; manual management, analytics and supported deterministic commands remain available.
+
+Accounting updates prune metadata older than seven days; older entries can remain until the next update. The ledger contains numeric usage, owner hashes, request/model IDs, latency, outcomes and quota observations. It never contains audio, commands, transaction descriptions or financial history. Owner hashes remain until ledger retention expires after logout/account deletion so those actions cannot reset global quotas. `/api/assistant/usage` returns the verified caller's totals and global aggregates only. Keep the Groq project on its confirmed Free plan; recheck model permissions and free eligibility before changing configuration. No billing upgrade or paid inference tier is selected by the application.

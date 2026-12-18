@@ -9,6 +9,17 @@ const config = readConfig({ GROQ_API_KEY: 'test-only-key' })
 const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20)])
 const attach = (app: ReturnType<typeof createApp>, bytes = webm, contentType = 'audio/webm') => request(app).post('/api/voice/transcribe').attach('audio', bytes, { filename: 'recording.webm', contentType })
 
+test.each(['English','Hindi','Hinglish','Marathi','Gujarati','Bengali'])('SPEC 34 forwards the explicit %s voice hint without translating audio',async language=>{
+ const transcribe=vi.fn<TranscribeAudio>().mockResolvedValue('unchanged transcript')
+ const response=await request(createApp(config,transcribe)).post('/api/voice/transcribe').set('X-FinTrk-Voice-Language',language).attach('audio',webm,{filename:'recording.webm',contentType:'audio/webm'}).expect(200)
+ expect(transcribe.mock.calls[0][4]).toBe(language);expect(response.body.text).toBe('unchanged transcript')
+})
+test('SPEC 34 rejects an invalid voice hint before contacting a provider',async()=>{
+ const transcribe=vi.fn<TranscribeAudio>()
+ await request(createApp(config,transcribe)).post('/api/voice/transcribe').set('X-FinTrk-Voice-Language','unsupported').attach('audio',webm,{filename:'recording.webm',contentType:'audio/webm'}).expect(400)
+ expect(transcribe).not.toHaveBeenCalled()
+})
+
 test('missing credentials return an understandable error without calling the provider', async () => {
   const transcribe = vi.fn<TranscribeAudio>()
   const response = await attach(createApp(readConfig({}), transcribe)).expect(503)

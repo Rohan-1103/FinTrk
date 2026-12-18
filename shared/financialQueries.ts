@@ -6,7 +6,7 @@ import {calculateBudgetHistory,calculateCurrentBudget} from './budgetCalculation
 
 const day = 86_400_000
 function shift(date: string, days: number) { return new Date(Date.parse(`${date}T00:00:00Z`) + days * day).toISOString().slice(0, 10) }
-export function resolveQueryRange(time: FinancialQuery['time'], now: Date): ReportingRange {
+export function resolveQueryRange(time: FinancialQuery['time'], now: Date,weekStart=1): ReportingRange {
   if (time.period === 'custom') {
     if (!time.start || !time.end) throw new RangeError('Choose valid start and end dates.')
     const range = validateRange({ start: time.start, end: time.end })
@@ -17,20 +17,20 @@ export function resolveQueryRange(time: FinancialQuery['time'], now: Date): Repo
   const today = reportingDate(now)
   if (time.period === 'yesterday') return { start: shift(today, -1), end: shift(today, -1) }
   const period = time.period === 'today' ? 'today' : time.period.endsWith('week') ? 'week' : time.period.endsWith('month') ? 'month' : 'year'
-  const current = getReportingRange(period, now)
-  return time.period.startsWith('last_') ? getReportingRange(period, new Date(`${shift(current.start, -1)}T12:00:00Z`)) : current
+  const current = getReportingRange(period, now,undefined,weekStart)
+  return time.period.startsWith('last_') ? getReportingRange(period, new Date(`${shift(current.start, -1)}T12:00:00Z`),undefined,weekStart) : current
 }
-export function previousQueryRange(query: FinancialQuery, range: ReportingRange, now: Date) {
-  if (query.comparison) return resolveQueryRange(query.comparison, now)
+export function previousQueryRange(query: FinancialQuery, range: ReportingRange, now: Date,weekStart=1) {
+  if (query.comparison) return resolveQueryRange(query.comparison, now,weekStart)
   const period = query.time.period
   if (period.endsWith('month') || period.endsWith('year') || period.endsWith('week')) {
-    return getReportingRange(period.endsWith('month') ? 'month' : period.endsWith('year') ? 'year' : 'week', new Date(`${shift(range.start, -1)}T12:00:00Z`))
+    return getReportingRange(period.endsWith('month') ? 'month' : period.endsWith('year') ? 'year' : 'week', new Date(`${shift(range.start, -1)}T12:00:00Z`),undefined,weekStart)
   }
   const length = Math.round((Date.parse(range.end) - Date.parse(range.start)) / day) + 1
   return { start: shift(range.start, -length), end: shift(range.start, -1) }
 }
-export function calculateQuery(query: FinancialQuery, records: readonly Transaction[], goals: GoalState, now: Date): FinancialAnswer {
-  const range = resolveQueryRange(query.time, now)
+export function calculateQuery(query: FinancialQuery, records: readonly Transaction[], goals: GoalState, now: Date,weekStart=1): FinancialAnswer {
+  const range = resolveQueryRange(query.time, now,weekStart)
   if (query.comparison && !query.compare) throw new RangeError('Request a comparison to use a second period.')
   let message: FinancialAnswer['message'] = 'ok'
   const evaluate = (selectedRange: ReportingRange): FinancialAnswer['current'] => {
@@ -85,7 +85,7 @@ export function calculateQuery(query: FinancialQuery, records: readonly Transact
   const currentMessage = message
   let previous: FinancialAnswer['previous'] = null
   if (query.compare) {
-    const previousRange = previousQueryRange(query, range, now)
+    const previousRange = previousQueryRange(query, range, now,weekStart)
     const result = evaluate(previousRange)
     const difference = current.value === null || result.value === null ? null : current.value - result.value
     if (difference !== null && current.unit !== 'percent' && !Number.isSafeInteger(difference)) throw new RangeError('Comparison exceeds the supported amount range.')

@@ -23,6 +23,13 @@ const environmentSchema = z.object({
   ASSISTANT_CONTEXT_TTL_SECONDS: z.coerce.number().int().min(30).max(1800).default(300),
   GROQ_TRANSCRIPTION_MODEL: z.string().trim().min(1).default('whisper-large-v3-turbo'),
   GROQ_INTERPRETATION_MODEL: z.string().trim().min(1).default('qwen/qwen3.8-27b'),
+  GROQ_INTERPRETATION_FALLBACK_MODEL: z.enum(['openai/gpt-oss-20b','openai/gpt-oss-120b','none']).default('openai/gpt-oss-20b'),
+  GROQ_TRANSCRIPTION_FALLBACK_MODEL: z.enum(['whisper-large-v3','none']).default('whisper-large-v3'),
+  AI_REQUESTS_PER_DAY: z.coerce.number().int().min(1).max(100).default(100),
+  AI_EXPECTED_ACTIVE_USERS: z.coerce.number().int().min(1).max(100).default(5),
+  AI_USER_REQUESTS_PER_DAY: z.coerce.number().int().min(1).max(100).default(20),
+  AI_TOKENS_PER_MINUTE: z.coerce.number().int().min(1).max(8000).default(8000),
+  AI_TOKENS_PER_DAY: z.coerce.number().int().min(1).max(200000).default(200000),
   GROQ_API_KEY: z.preprocess(
     value => typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.string().trim().min(1).optional(),

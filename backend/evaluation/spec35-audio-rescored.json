@@ -1,0 +1,957 @@
+{
+  "started": "2026-12-18T09:56:05.799Z",
+  "finished": "2026-12-18T09:59:53.902Z",
+  "model": "whisper-large-v3-turbo",
+  "definitions": "Actual STT calls, followed by the same current deterministic parser/validator for both arms. Does not measure an old-versus-new end-to-end LLM pipeline. Audio is synthetic; regional TTS voices do not represent human accent accuracy. Report failures and query routing separately.",
+  "manifestSha256": "bc89c1ea932d5afa1056f2ef564c0e698ccadaff6d832843acf378f6c3afe45b",
+  "usage": {
+    "period": "rolling 24 hours",
+    "user": {
+      "speechRequests": 18,
+      "audioSeconds": 60.672,
+      "audioDurationMeasured": 18,
+      "reservedAudioSeconds": 180,
+      "llmRequests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "tokenUsageMeasured": 0,
+      "validationFailures": 0,
+      "failures": 0,
+      "latencyMs": 4591
+    },
+    "global": {
+      "speechRequests": 18,
+      "audioSeconds": 60.672,
+      "audioDurationMeasured": 18,
+      "reservedAudioSeconds": 180,
+      "llmRequests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "tokenUsageMeasured": 0,
+      "validationFailures": 0,
+      "failures": 0,
+      "latencyMs": 4591
+    },
+    "applicationRemaining": {
+      "llm": 100,
+      "speech": 82
+    },
+    "providerRemaining": {
+      "whisper-large-v3-turbo": {
+        "requests": 64,
+        "observedAt": 1797587993648,
+        "requestsReset": 1797619097901,
+        "tokensReset": 1797588053901
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "en-IN-clean",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "none",
+      "text": " Spend 40 rupees on tea.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please state the type, exact numeric rupee amount and description, for example: spent 40 on tea. Repeat the complete command for each transaction.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 611,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "99"
+    },
+    {
+      "id": "en-IN-clean",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "none",
+      "text": " Spend 40 rupees on tea.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please state the type, exact numeric rupee amount and description, for example: spent 40 on tea. Repeat the complete command for each transaction.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 240,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "en-IN-noise",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " Spend Rs. 40 on tea.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please state the type, exact numeric rupee amount and description, for example: spent 40 on tea. Repeat the complete command for each transaction.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 211,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "97"
+    },
+    {
+      "id": "en-IN-noise",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " Spend Rs. 40 on tea.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please state the type, exact numeric rupee amount and description, for example: spent 40 on tea. Repeat the complete command for each transaction.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 250,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "en-GB-clean",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "none",
+      "text": " Spent 40 rupees on tea, sorry, 35 rupees.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please use a simple description and an explicit supported date/payment method. For multiple transactions, repeat spent/paid/received/earned and the amount in each clause.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 269,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "95"
+    },
+    {
+      "id": "en-GB-clean",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "none",
+      "text": " Spent 40 rupees on tea, sorry, 35 rupees.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please use a simple description and an explicit supported date/payment method. For multiple transactions, repeat spent/paid/received/earned and the amount in each clause.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 224,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "en-GB-noise",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " Spent 40 rupees on tea, sorry, 35 rupees.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please use a simple description and an explicit supported date/payment method. For multiple transactions, repeat spent/paid/received/earned and the amount in each clause.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 238,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "93"
+    },
+    {
+      "id": "en-GB-noise",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " Spent 40 rupees on tea, sorry, 35 rupees.",
+      "actual": {
+        "status": "clarification",
+        "question": "Please use a simple description and an explicit supported date/payment method. For multiple transactions, repeat spent/paid/received/earned and the amount in each clause.",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 224,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "hi-IN-clean",
+      "pipeline": "baseline",
+      "language": "Hindi",
+      "noise": "none",
+      "text": " चाई पर 40 रुपे खर्च किये",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाई पर रुपे किये",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 339,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "91"
+    },
+    {
+      "id": "hi-IN-clean",
+      "pipeline": "optimized",
+      "language": "Hindi",
+      "noise": "none",
+      "text": " चाई पर 40 रुपे खर्च किये",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाई पर रुपे किये",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 231,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "hi-IN-noise",
+      "pipeline": "baseline",
+      "language": "Hindi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " चाई पर 40 रुपे खर्च किये",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाई पर रुपे किये",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 222,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "89"
+    },
+    {
+      "id": "hi-IN-noise",
+      "pipeline": "optimized",
+      "language": "Hindi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " चाई पर 40 रुपे खर्च किये",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाई पर रुपे किये",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 221,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "mixed-IN-clean",
+      "pipeline": "baseline",
+      "language": "Hinglish",
+      "noise": "none",
+      "text": " मैंने चाय पर 40 रुपीज खर्च किये।",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर रुपीज किये",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 224,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": true,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "87"
+    },
+    {
+      "id": "mixed-IN-clean",
+      "pipeline": "optimized",
+      "language": "Hinglish",
+      "noise": "none",
+      "text": " मैंने चाय पर 40 रुपीज खर्च किये।",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर रुपीज किये",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 249,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": true,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "mixed-IN-noise",
+      "pipeline": "baseline",
+      "language": "Hinglish",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " मैंने चाय पर 40 रुपीज खर्च किये।",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर रुपीज किये",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 216,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": true,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "85"
+    },
+    {
+      "id": "mixed-IN-noise",
+      "pipeline": "optimized",
+      "language": "Hinglish",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " मैंने चाय पर 40 रुपीज खर्च किये।",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाय पर रुपीज किये",
+            "category": "Food & Drink",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 239,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": true,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "mr-IN-clean",
+      "pipeline": "baseline",
+      "language": "Marathi",
+      "noise": "none",
+      "text": " चाहावर चालीस रुपे खर्च केले",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाहावर रुपे",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 228,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "83"
+    },
+    {
+      "id": "mr-IN-clean",
+      "pipeline": "optimized",
+      "language": "Marathi",
+      "noise": "none",
+      "text": " चाहावर चालीस रुपे खर्च केले",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाहावर रुपे",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 250,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "mr-IN-noise",
+      "pipeline": "baseline",
+      "language": "Marathi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " चाहावर 40 रुपे खर्च केले",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाहावर रुपे",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 226,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": "81"
+    },
+    {
+      "id": "mr-IN-noise",
+      "pipeline": "optimized",
+      "language": "Marathi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " चाहावर 40 रुपे खर्च केले",
+      "actual": {
+        "status": "proposals",
+        "proposals": [
+          {
+            "type": "expense",
+            "amountPaise": 4000,
+            "description": "चाहावर रुपे",
+            "category": "Other",
+            "paymentMethod": "Unspecified",
+            "dateTime": "2026-12-04T10:00:00.000Z",
+            "source": "voice"
+          }
+        ],
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 337,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": true,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "gu-IN-clean",
+      "pipeline": "baseline",
+      "language": "Gujarati",
+      "noise": "none",
+      "text": "",
+      "actual": null,
+      "latencyMs": 229,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "79"
+    },
+    {
+      "id": "gu-IN-clean",
+      "pipeline": "optimized",
+      "language": "Gujarati",
+      "noise": "none",
+      "text": "",
+      "actual": null,
+      "latencyMs": 230,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "gu-IN-noise",
+      "pipeline": "baseline",
+      "language": "Gujarati",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " ચા પર 40 રુપ્યા ખરચ્યા",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 234,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "77"
+    },
+    {
+      "id": "gu-IN-noise",
+      "pipeline": "optimized",
+      "language": "Gujarati",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " ચા પર 40 રુપ્યા ખરચ્યા",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 238,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "bn-IN-clean",
+      "pipeline": "baseline",
+      "language": "Bengali",
+      "noise": "none",
+      "text": " চাই চোলিস টাকা খারচ করছি",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 262,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "75"
+    },
+    {
+      "id": "bn-IN-clean",
+      "pipeline": "optimized",
+      "language": "Bengali",
+      "noise": "none",
+      "text": " চাই চোলিস টাকা খারচ করছি",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 229,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "bn-IN-noise",
+      "pipeline": "baseline",
+      "language": "Bengali",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " চাই চললি স্টাকা খারচ করছি",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 224,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": "73"
+    },
+    {
+      "id": "bn-IN-noise",
+      "pipeline": "optimized",
+      "language": "Bengali",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " চাই চললি স্টাকা খারচ করছি",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 350,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "proposals",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "query-en-IN-clean",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "none",
+      "text": " How much did I spend this month?",
+      "actual": {
+        "query": {
+          "metric": "expenditure",
+          "category": null,
+          "paymentMethod": null,
+          "time": {
+            "period": "this_month",
+            "start": null,
+            "end": null
+          },
+          "compare": false,
+          "comparison": null,
+          "goalName": null,
+          "language": "English"
+        }
+      },
+      "latencyMs": 208,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": true,
+      "remainingRequests": "71"
+    },
+    {
+      "id": "query-en-IN-clean",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "none",
+      "text": " How much did I spend this month?",
+      "actual": {
+        "query": {
+          "metric": "expenditure",
+          "category": null,
+          "paymentMethod": null,
+          "time": {
+            "period": "this_month",
+            "start": null,
+            "end": null
+          },
+          "compare": false,
+          "comparison": null,
+          "goalName": null,
+          "language": "English"
+        }
+      },
+      "latencyMs": 201,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "query-en-IN-noise",
+      "pipeline": "baseline",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " How much did I spend this month?",
+      "actual": {
+        "query": {
+          "metric": "expenditure",
+          "category": null,
+          "paymentMethod": null,
+          "time": {
+            "period": "this_month",
+            "start": null,
+            "end": null
+          },
+          "compare": false,
+          "comparison": null,
+          "goalName": null,
+          "language": "English"
+        }
+      },
+      "latencyMs": 240,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": true,
+      "remainingRequests": "69"
+    },
+    {
+      "id": "query-en-IN-noise",
+      "pipeline": "optimized",
+      "language": "English",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " How much did I spend this month?",
+      "actual": {
+        "query": {
+          "metric": "expenditure",
+          "category": null,
+          "paymentMethod": null,
+          "time": {
+            "period": "this_month",
+            "start": null,
+            "end": null
+          },
+          "compare": false,
+          "comparison": null,
+          "goalName": null,
+          "language": "English"
+        }
+      },
+      "latencyMs": 326,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": true,
+      "remainingRequests": null
+    },
+    {
+      "id": "query-hi-IN-clean",
+      "pipeline": "baseline",
+      "language": "Hindi",
+      "noise": "none",
+      "text": " इस महीने कुल खर्च कितना है?",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 223,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": false,
+      "remainingRequests": "67"
+    },
+    {
+      "id": "query-hi-IN-clean",
+      "pipeline": "optimized",
+      "language": "Hindi",
+      "noise": "none",
+      "text": " इस महीने कुल खर्च कितना है?",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 349,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": false,
+      "remainingRequests": null
+    },
+    {
+      "id": "query-hi-IN-noise",
+      "pipeline": "baseline",
+      "language": "Hindi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " इस महीने कुल खर्च कितना है?",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 218,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": false,
+      "remainingRequests": "65"
+    },
+    {
+      "id": "query-hi-IN-noise",
+      "pipeline": "optimized",
+      "language": "Hindi",
+      "noise": "seeded pink noise amplitude 0.025",
+      "text": " इस महीने कुल खर्च कितना है?",
+      "actual": {
+        "status": "clarification",
+        "question": "The limited parser handles English numeric commands only. Could you restate each transaction in English with an exact rupee amount, or configure Groq for multilingual interpretation?",
+        "mode": "parser",
+        "notice": "Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically. Split payments are separate component entries, never an additional total. Only an explicit personal share is recorded. A day or part-of-day label indicates that the clock time is not known; internal times are sorting anchors."
+      },
+      "latencyMs": 260,
+      "errorStatus": null,
+      "errorCode": null,
+      "exactAmount": false,
+      "categoryCorrect": false,
+      "expectedStatus": "financial",
+      "routeCorrect": false,
+      "remainingRequests": null
+    }
+  ],
+  "rescoredFromSha256": "e6075740805652b3d7fa77a5156fb2dcc5ea0226a5bf119be2c7c8b017c8ac91"
+}
