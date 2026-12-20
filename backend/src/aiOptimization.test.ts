@@ -16,6 +16,60 @@ function setup(environment:Record<string,string>={}){const config=readConfig({GR
 const response=()=>({data:{id:'test',object:'chat.completion',created:0,model:'qwen/qwen3.8-27b',choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({clarification:'Which exact amount?',transactions:[]})}}],usage:{prompt_tokens:100,completion_tokens:20,total_tokens:120}}})
 function provider(){return {complete:vi.fn().mockImplementation(async()=>response())} as unknown as LanguageModelProvider&{complete:ReturnType<typeof vi.fn>}}
 
+test('clarification questions do not reroute logging or over-reserve schema bytes as prompt tokens',async()=>{
+ const reservations=vi.spyOn(AIUsage.prototype,'reserve');disposables.push(()=>reservations.mockRestore())
+ const {config,db}=setup(),model=provider(),agent=request.agent(createApp(config,undefined,createGroqInterpreter(config,model),undefined,db))
+ const command='कल मैंने 250 रुपे की सेंड़ुच खई और 20 रुपे का जूस पिया'
+ const transaction=(amountPaise:number,amountEvidence:string,description:string,statementEvidence:string)=>({type:'expense',amountPaise,amountEvidence,description,category:'Food & Drink',paymentMethod:null,date:'yesterday',time:null,statementEvidence,paymentEvidence:null,timeOfDay:null,paymentSplit:null,personalShare:null})
+ model.complete.mockResolvedValue({data:{...response().data,choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({clarification:null,transactions:[transaction(25000,'250 रुपे','सेंड़ुच','कल मैंने 250 रुपे की सेंड़ुच खई'),transaction(2000,'20 रुपे','जूस','20 रुपे का जूस पिया')],query:null,correction:null,planning:null,followUp:null,recurring:null})}}]}})
+ const initial=await agent.post('/api/assistant/interpret').send({text:command,source:'voice'}).expect(200)
+ expect(initial.body.status).toBe('clarification');expect(model.complete).not.toHaveBeenCalled()
+ const next=await agent.post('/api/assistant/interpret').send({text:'yesterday',source:'voice',clarification:{command,question:initial.body.question}}).expect(200)
+ expect(next.body.status).toBe('proposals');expect(next.body.proposals.map((item:{amountPaise:number})=>item.amountPaise)).toEqual([25000,2000])
+ expect((await agent.get('/api/transactions')).body).toEqual([])
+ const body=model.complete.mock.calls[0][0]
+ const reservedTokens=reservations.mock.calls[0][3]
+ expect(reservedTokens).toBeLessThan(5000);expect(reservedTokens).toBeGreaterThan(body.max_completion_tokens)
+ expect(body.max_completion_tokens).toBe(1536)
+ // A logging clarification containing "how much" is still not a financial query.
+ model.complete.mockResolvedValue(response())
+ await createGroqInterpreter(config,model)(`Original command and prior user details:\nSpent on tea.\nClarification question (context only, not a transaction): How much did you spend?\nAdditional user details:\n40\nUse these details together to interpret every transaction in the original command.`,new Date(),new AbortController().signal)
+ expect(model.complete.mock.calls.at(-1)![0].max_completion_tokens).toBe(1536)
+ expect(model.complete.mock.calls.at(-1)![0].response_format.json_schema.schema.properties.planning).toBeDefined()
+})
+
+test('unknown-usage malformed responses can retry within the unchanged token ceiling',async()=>{
+ const {config,db,usage}=setup(),model=provider()
+ model.complete.mockResolvedValueOnce({data:{...response().data,usage:undefined,choices:[{finish_reason:'stop',message:{content:'not JSON'}}]}}).mockResolvedValueOnce(response())
+ await expect(usage.run('owner',()=>createGroqInterpreter(config,model)('Please explain my expenses.',new Date(),new AbortController().signal))).resolves.toMatchObject({transactions:[]})
+ expect(model.complete).toHaveBeenCalledTimes(2)
+ expect(db.readAIUsage().state.events.reduce((sum,event)=>sum+event.tokens,0)).toBeLessThanOrEqual(8000)
+})
+
+test('an admission-denied retry preserves the original invalid model response',async()=>{
+ const {config,usage}=setup({AI_REQUESTS_PER_DAY:'1',AI_EXPECTED_ACTIVE_USERS:'1'}),model=provider()
+ model.complete.mockResolvedValue({data:{...response().data,usage:undefined,choices:[{finish_reason:'stop',message:{content:'not JSON'}}]}})
+ await expect(usage.run('owner',()=>createGroqInterpreter(config,model)('Please explain my expenses.',new Date(),new AbortController().signal))).rejects.toBeInstanceOf(SyntaxError)
+ expect(model.complete).toHaveBeenCalledTimes(1)
+})
+
+test('token admission failures identify interpretation and the real reset time without discarding reservations',async()=>{
+ const {config,db}=setup();let now=Date.now();const usage=new AIUsage(db,config,()=>now)
+ await usage.reserve('first','llm','qwen/qwen3.8-27b',7000,0);now+=20000
+ await expect(usage.reserve('second','llm','qwen/qwen3.8-27b',2000,0)).rejects.toMatchObject({kind:'llm',reason:'token rate limit',retryAfterSeconds:40})
+ expect(db.readAIUsage().state.events).toHaveLength(1)
+ now+=40001;await expect(usage.reserve('second','llm','qwen/qwen3.8-27b',2000,0)).resolves.toBeTypeOf('string')
+})
+
+test('HTTP quota errors identify interpretation and give a retry header while deterministic commands still work',async()=>{
+ const {config,db}=setup({AI_REQUESTS_PER_DAY:'1',AI_EXPECTED_ACTIVE_USERS:'1'}),model=provider(),agent=request.agent(createApp(config,undefined,createGroqInterpreter(config,model),undefined,db))
+ await agent.post('/api/assistant/interpret').send({text:'Please explain my expenses.'}).expect(200)
+ const blocked=await agent.post('/api/assistant/interpret').send({text:'Please explain my expenses.'}).expect(429)
+ expect(blocked.body).toMatchObject({stage:'interpretation',code:'application_quota'})
+ expect(blocked.body.error).toContain('Command interpretation');expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0)
+ await agent.post('/api/assistant/interpret').send({text:'spent 40 on tea'}).expect(200)
+})
+
 test('durable accounting survives browser/server retries and database reopen without financial contents',async()=>{
  const directory=mkdtempSync(join(tmpdir(),'fintrk-ai-')),file=join(directory,'quota.sqlite'),config=readConfig({AI_REQUESTS_PER_DAY:'2',AI_EXPECTED_ACTIVE_USERS:'1'}),first=openDatabase(file)
  const usage=new AIUsage(first,config)

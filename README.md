@@ -608,6 +608,14 @@ Apply backend migration **015 after 014** before deployment. `npm run audit:cred
 
 ## SPEC 37 — final validation and release gate
 
+### Clarification capacity repair
+
+The generic free-capacity error reported after answering a clarification was traced to LLM admission, with live speech transcription succeeding. The limiter incorrectly charged the serialized structured-output schema as prompt text. It now reserves conservatively for message text, framing and the complete requested output, then reconciles actual provider usage. Clarification routing inspects the original command rather than the question/wrapper, and ordinary clarification replies use a bounded 1,536-token output allowance. Existing per-user/global free limits, durable reservations, model choices and confirmation requirements remain in force; no quota ledger is reset and no paid service is enabled.
+
+Quota failures now identify **Speech transcription** or **Command interpretation**, the limiting window and a retry delay. A malformed provider response is no longer disguised as a capacity failure when its retry cannot be admitted. The Hindi STT currency spelling **रुपे** is validated as rupees without changing explicit amounts. A real-provider check of the reported two-purchase clarification returned ₹250 and ₹20 proposals, with zero records saved; malformed/extra-clarification responses encountered during debugging are not counted as successful checks. This spot check is not an accuracy benchmark.
+
+To verify manually, start a new conversation, repeat the reported Hindi command, answer its date clarification, and check both amounts/dates before confirming. Cancel once and verify no records were saved. If a genuine quota is reached, check that the message names transcription or interpretation and gives the retry time; manual entry remains available. Automated fixtures cover wrapper routing, exact rupee amounts, token admission/retry timing, failure attribution and stopped audio resources.
+
 See [REGRESSION_REPORT.md](REGRESSION_REPORT.md) for the measured results and the checks still requiring physical hardware or hosted-provider access. No new product feature or visual redesign is included. Insights groups dense histories without repeatedly copying arrays or recalculating weekdays, and the initial verified session is reused while focus still revalidates authorization. No financial confirmation, owner isolation or offline conflict check was removed.
 
 Reproduce from the repository root after installing dependencies:

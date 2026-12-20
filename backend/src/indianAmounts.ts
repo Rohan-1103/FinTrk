@@ -14,7 +14,7 @@ const regional:[number,string][]=[
 regional.forEach(([value,forms])=>aliases(value,forms))
 const scales:Record<string,bigint>={thousand:1000n,thousands:1000n,k:1000n,hazar:1000n,hazaar:1000n,'हजार':1000n,'हज़ार':1000n,'હજાર':1000n,'হাজার':1000n,lakh:100000n,lakhs:100000n,lac:100000n,lacs:100000n,'लाख':100000n,'લાખ':100000n,'লাখ':100000n,'লক্ষ':100000n}
 export function parseIndianAmount(value:string):{success:true;data:number}|{success:false;reason:string}{
- let text=normalizeDigits(value).normalize('NFC').toLowerCase().trim().replace(/^(?:₹|rs\.?|inr|rupees?\b|rupaye\b|rupay\b)\s*/,'').replace(/\s*(?:rupees?|rupaye|rupay|रुपये|रुपए|रुपयांचे|रुपयां|रुपयांचा|रुपया|रुपय|રૂપિયા|રૂપિયાનો|টাকা)$/,'').trim().replace(/(?<=\p{L})-(?=\p{L})/gu,' ')
+ let text=normalizeDigits(value).normalize('NFC').toLowerCase().trim().replace(/^(?:₹|rs\.?|inr|rupees?\b|rupaye\b|rupay\b)\s*/,'').replace(/\s*(?:rupees?|rupaye|rupay|रुपये|रुपए|रुपे|रुपयांचे|रुपयां|रुपयांचा|रुपया|रुपय|રૂપિયા|રૂપિયાનો|টাকা)$/,'').trim().replace(/(?<=\p{L})-(?=\p{L})/gu,' ')
  if(!text)return {success:false,reason:'No amount.'}
  if(/^[\d,]+(?:\.\d+)?(?:\s*[\p{L}\p{M}]+)?$/u.test(text)){
   const match=text.match(/^([\d,]+(?:\.\d+)?)(?:\s*([\p{L}\p{M}]+))?$/u)!

@@ -5,10 +5,20 @@ import { readConfig } from './config.ts'
 import { MAX_AUDIO_BYTES, MAX_CONCURRENT_TRANSCRIPTIONS } from './voiceRoutes.ts'
 import type { TranscribeAudio } from './transcription.ts'
 import {request as httpRequest} from 'node:http'
+import {AIUnavailable} from './aiUsage.ts'
 
 const config = readConfig({ GROQ_API_KEY: 'test-only-key' })
 const webm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(20)])
 const attach = (app: ReturnType<typeof createApp>, bytes = webm, contentType = 'audio/webm') => request(app).post('/api/voice/transcribe').attach('audio', bytes, { filename: 'recording.webm', contentType })
+
+test('speech quota failures identify transcription, report reset timing and release recording resources',async()=>{
+ const transcribe=vi.fn<TranscribeAudio>().mockRejectedValueOnce(new AIUnavailable('hourly audio limit','speech',37)).mockResolvedValueOnce('spent 40 on tea')
+ const app=createApp(config,transcribe),blocked=await attach(app).expect(429)
+ expect(blocked.body).toMatchObject({stage:'transcription',retryAfterSeconds:37,code:'application_quota'})
+ expect(blocked.body.error).toContain('Speech transcription');expect(blocked.headers['retry-after']).toBe('37')
+ expect(transcribe.mock.calls[0][0].every(value=>value===0)).toBe(true)
+ await attach(app).expect(200)
+})
 
 test.each(['English','Hindi','Hinglish','Marathi','Gujarati','Bengali'])('SPEC 34 forwards the explicit %s voice hint without translating audio',async language=>{
  const transcribe=vi.fn<TranscribeAudio>().mockResolvedValue('unchanged transcript')

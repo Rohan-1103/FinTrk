@@ -9,8 +9,9 @@ export type AIState={events:AIEvent[]}
 export class AIUnavailable extends Error {
   status=429
   code='application_quota'
-  constructor(readonly reason='accounting contention'){super('Free AI capacity is unavailable. Manual entry, analytics and supported local commands remain available. Nothing was saved.')}
+  constructor(readonly reason='accounting contention',readonly kind?:AIKind,readonly retryAfterSeconds=60){super(`${kind==='speech'?'Speech transcription':kind==='llm'?'Command interpretation':'Free AI capacity'} is temporarily unavailable (${reason}). ${reason==='request size'?'Split the command into fewer transactions.':`Try again in about ${retryAfterSeconds} seconds.`} Manual entry, analytics and supported local commands remain available. Nothing was saved.`)}
 }
+export function capacityResponse(error:AIUnavailable,kind:AIKind){return {error:error.kind?error.message:new AIUnavailable(error.reason,kind,error.retryAfterSeconds).message,stage:kind==='speech'?'transcription':'interpretation',code:error.code,retryAfterSeconds:error.retryAfterSeconds}}
 const execution=new AsyncLocalStorage<{owner:string;usage:AIUsage;requestId:string}>()
 export interface ProviderObservation{inputTokens?:number;outputTokens?:number;seconds?:number;headers?:Headers;invalid?:boolean}
 function reset(value:string|null,now:number,fallback:number){
@@ -39,15 +40,34 @@ export class AIUsage{
       const fair=Math.max(1,Math.min(this.config.AI_USER_REQUESTS_PER_DAY,Math.floor(this.config.AI_REQUESTS_PER_DAY/Math.max(this.config.AI_EXPECTED_ACTIVE_USERS,owners.size))))
       const own=events.filter(item=>item.owner===owner)
       const sum=(items:AIEvent[],key:'tokens'|'seconds')=>items.reduce((total,item)=>total+item[key],0)
+      const retry=(items:AIEvent[],window:number,limit:number,requested:number,key?:'tokens'|'seconds')=>{
+        let used=key?sum(items,key):items.length
+        for(const item of [...items].sort((a,b)=>a.at-b.at)){used-=key?item[key]:1;if(used+requested<=limit)return Math.max(1,Math.ceil((item.at+window-now)/1000))}
+        return Math.ceil(window/1000)
+      }
+      const unavailable=(reason:string,seconds:number):never=>{throw new AIUnavailable(reason,kind,seconds)}
       // Budgets are shared across fallback models. Switching models never resets quota.
-      if(events.length>=this.config.AI_REQUESTS_PER_DAY||own.length>=fair||recent.length>=10||events.some(item=>(item.cooldown??0)>now))throw new AIUnavailable('request budget or provider cooldown')
-      if(kind==='llm'&&(sum(recent,'tokens')+tokens>this.config.AI_TOKENS_PER_MINUTE||sum(events,'tokens')+tokens>this.config.AI_TOKENS_PER_DAY))throw new AIUnavailable('token budget')
-      if(kind==='speech'&&(sum(events.filter(item=>item.at>now-3600000),'seconds')+seconds>1800||sum(events,'seconds')+seconds>7200||sum(own,'seconds')+seconds>Math.max(60,Math.floor(7200/Math.max(this.config.AI_EXPECTED_ACTIVE_USERS,owners.size)))))throw new AIUnavailable()
+      if(events.length>=this.config.AI_REQUESTS_PER_DAY)unavailable('shared daily request limit',retry(events,86400000,this.config.AI_REQUESTS_PER_DAY,1))
+      if(own.length>=fair)unavailable('per-user daily request limit',retry(own,86400000,fair,1))
+      if(recent.length>=10)unavailable('request rate limit',retry(recent,60000,10,1))
+      const cooldown=Math.max(0,...events.map(item=>item.cooldown??0))
+      if(cooldown>now)unavailable('provider cooldown',Math.ceil((cooldown-now)/1000))
+      if(kind==='llm'){
+        if(tokens>this.config.AI_TOKENS_PER_MINUTE||tokens>this.config.AI_TOKENS_PER_DAY)unavailable('request size',0)
+        if(sum(recent,'tokens')+tokens>this.config.AI_TOKENS_PER_MINUTE)unavailable('token rate limit',retry(recent,60000,this.config.AI_TOKENS_PER_MINUTE,tokens,'tokens'))
+        if(sum(events,'tokens')+tokens>this.config.AI_TOKENS_PER_DAY)unavailable('daily token limit',retry(events,86400000,this.config.AI_TOKENS_PER_DAY,tokens,'tokens'))
+      }
+      if(kind==='speech'){
+        const hour=events.filter(item=>item.at>now-3600000),share=Math.max(60,Math.floor(7200/Math.max(this.config.AI_EXPECTED_ACTIVE_USERS,owners.size)))
+        if(sum(hour,'seconds')+seconds>1800)unavailable('hourly audio limit',retry(hour,3600000,1800,seconds,'seconds'))
+        if(sum(events,'seconds')+seconds>7200)unavailable('daily audio limit',retry(events,86400000,7200,seconds,'seconds'))
+        if(sum(own,'seconds')+seconds>share)unavailable('per-user audio limit',retry(own,86400000,share,seconds,'seconds'))
+      }
       const observed=state.events.filter(item=>item.model===model&&item.remainingRequests!==undefined).at(-1)
       if(observed){
         const later=state.events.filter(item=>item.model===model&&item.at>=observed.at&&item.id!==observed.id)
-        if((observed.requestsReset??0)>now&&(observed.remainingRequests??Infinity)-later.length<=0)throw new AIUnavailable()
-        if(kind==='llm'&&(observed.tokensReset??0)>now&&(observed.remainingTokens??Infinity)-sum(later,'tokens')<tokens)throw new AIUnavailable()
+        if((observed.requestsReset??0)>now&&(observed.remainingRequests??Infinity)-later.length<=0)unavailable('provider request limit',Math.ceil((observed.requestsReset!-now)/1000))
+        if(kind==='llm'&&(observed.tokensReset??0)>now&&(observed.remainingTokens??Infinity)-sum(later,'tokens')<tokens)unavailable('provider token limit',Math.ceil((observed.tokensReset!-now)/1000))
       }
       const event:AIEvent={id:randomUUID(),requestId:execution.getStore()?.requestId,owner,kind,model,at:now,tokens,seconds}
       state.events.push(event);return event.id

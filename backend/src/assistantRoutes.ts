@@ -24,7 +24,7 @@ import {DatabaseConflict,DatabaseNotFound} from './database.ts'
 import {DatabaseUnavailable,DatabaseInvalid} from './repository.ts'
 import {defaultPersonalization} from '@fintrk/transactions'
 import {personalizeResponse} from './personalization.ts'
-import {AIUsage,AIUnavailable} from './aiUsage.ts'
+import {AIUsage,AIUnavailable,capacityResponse} from './aiUsage.ts'
 
 export function createAssistantRouter(config: ServerConfig, interpret: InterpretText, clock: () => Date = () => new Date(), database?: Repository, contexts = new AssistantContexts(config.ASSISTANT_CONTEXT_TTL_SECONDS, () => clock().getTime()),usage?:AIUsage) {
   const router = Router()
@@ -185,7 +185,7 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
         const candidate=normalizeInterpretation(parseSimpleCommand(amountClarification.command),amountClarification.command,effectiveSource,now,'parser')
         if(candidate.status==='proposals' && candidate.proposals.length===1 && candidate.proposals[0].amountPaise===amountClarification.amountPaise){send(candidate);return}
       }
-      const modelText = context ? `Original command and prior user details:\n${context.command}\nClarification question (context only, not a transaction): ${context.question}\nAdditional user details:\n${input.data.text}\nUse these details together to interpret every transaction in the original command.` : input.data.text
+      const modelText = context ? `Original command and prior user details:\n${context.command}\nClarification question (context only, not a transaction): ${context.question}\nAdditional user details:\n${input.data.text}\nUse these details together to interpret every transaction in the original command. The question is context, not a mandatory-field checklist. Once the requested date is supplied, an unstated exact clock time remains null; do not request an optional payment method or clock time or repeat a resolved clarification.` : input.data.text
       // Exact supported commands do not need a probabilistic intent decision.
       const localQuery=!context&&!follow?parseFinancialQuery(input.data.text):null
       if(localQuery && 'query' in localQuery)mode='parser'
@@ -292,8 +292,8 @@ export function createAssistantRouter(config: ServerConfig, interpret: Interpret
       if(error instanceof z.ZodError&&usage&&response.locals.guest)await usage.validationFailure(response.locals.guest,usageRequestId).catch(()=>{})
       const providerStatus=(error as {status?:number})?.status
       const status=controller.signal.aborted?504:providerStatus===429?429:providerStatus && providerStatus>=500?503:502
-      const message=error instanceof AIUnavailable?error.message:controller.signal.aborted?'Interpretation timed out. Please try again or use manual entry.':status===429?'The AI service has reached its free request limit. Manual entry, analytics and supported local commands remain available; no transactions were saved.':status===503?'The AI service is temporarily unavailable. Manual entry, analytics and supported local commands remain available; no transactions were saved.':'I could not reliably understand that command. Please rephrase it or use manual entry; no transactions were saved.'
-      if (!response.destroyed) response.status(status).json({ error:message, ...(conversation?{conversation:contexts.stamp(conversation)}:{}) })
+      const message=error instanceof AIUnavailable?error.message:controller.signal.aborted?'Interpretation timed out. Please try again or use manual entry.':status===429?'Command interpretation has reached its free request limit. Manual entry, analytics and supported local commands remain available; no transactions were saved.':status===503?'Command interpretation is temporarily unavailable. Manual entry, analytics and supported local commands remain available; no transactions were saved.':'I could not reliably understand that command. Please rephrase it or use manual entry; no transactions were saved.'
+      if (!response.destroyed) {if(error instanceof AIUnavailable&&error.retryAfterSeconds)response.set('Retry-After',String(error.retryAfterSeconds));response.status(status).json({ ...(error instanceof AIUnavailable?capacityResponse(error,'llm'):{error:message,stage:'interpretation'}), ...(conversation?{conversation:contexts.stamp(conversation)}:{}) })}
     } finally {
       clearTimeout(timer)
       response.off('close', disconnected)

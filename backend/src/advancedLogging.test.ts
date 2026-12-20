@@ -10,6 +10,13 @@ test.each([
  ['forty',4000],['chalis',4000],['pachaas',5000],['forty-five',4500],['two hundred and fifty',25000],['thousand',100000],['rupees thousand',100000],['One thousand',100000],['1.5k',150000],['1.0001k',100010],['2 thousand',200000],['one lakh twenty five thousand',12500000],['1,25,000',12500000],['डेढ़ सौ',15000],['डेढ़ लाख',15000000],['दो सौ पचास',25000],['चाळीस',4000],['दीडशे',15000],['पन्नास हजार',5000000],['ચાલીસ',4000],['દોઢસો',15000],['બસો',20000],['চল্লিশ',4000],['দেড়শো',15000],['দুইশো',20000],['দেড় লাখ',15000000],['৪০',4000],['૪૦',4000],['४०',4000],['90071992547409.91',Number.MAX_SAFE_INTEGER],
 ] as const)('converts %s exactly to integer paise',(input,expected)=>expect(parseIndianAmount(input)).toEqual({success:true,data:expected}))
 test.each(['-35','0','40 or 50','forty fifty','one two','1,2,3','1.001','1.000001k','90071992547409.92','two lakh one lakh','around fifty'])('rejects ambiguous or unsafe amount %s',value=>expect(parseIndianAmount(value).success).toBe(false))
+
+test('the reported Hindi STT rupee spelling preserves exact amounts without accepting unknown suffixes',()=>{
+ expect(parseIndianAmount('250 रुपे')).toEqual({success:true,data:25000})
+ expect(parseIndianAmount('20 रुपे')).toEqual({success:true,data:2000})
+ expect(parseIndianAmount('250 unknown')).toMatchObject({success:false})
+ expect(parseIndianAmount('250 or 20 रुपे')).toMatchObject({success:false})
+})
 test('daily summaries, regional past dates and clause-local timestamps regress actual evaluation failures',()=>{
  expect(proposals('Today I spent rupees thousand on food.')[0]).toMatchObject({amountPaise:100000,description:'food',category:'Food & Drink'})
  expect(proposals('Aaj chai pe chalis rupees spend kiye.')[0]).toMatchObject({amountPaise:4000,category:'Food & Drink'})
