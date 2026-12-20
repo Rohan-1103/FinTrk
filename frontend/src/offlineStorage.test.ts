@@ -1,6 +1,6 @@
 import {afterEach,expect,test,vi} from 'vitest'
 import {cacheAccountValue,cachedAccountValue,discardPendingOperation,enqueueOperation,eraseOfflineAccount,lockOfflineAccount,offlineStatus,pendingOperations,restoreOfflineAccount,setOfflineAccount,synchronizeOffline} from './offlineStorage'
-import {guestRequest} from './guestApi'
+import {guestRequest,GuestRequestTimeout} from './guestApi'
 import {saveTransaction,deleteTransaction,refreshTransactions,invalidateTransactions,loadTransactions} from './transactionStorage'
 import {localFinancialCommand} from './localCommands'
 import type {Transaction} from './transactionModel'
@@ -62,6 +62,58 @@ test('temporary failure retains queue; retry reuses operation ID and acknowledge
  expect(requests).toEqual([op.operationId,op.operationId]);expect(applied.size).toBe(1)
  expect(await pendingOperations()).toEqual([]);expect(await cachedAccountValue('transactions')).toEqual([item])
  expect(offlineStatus().failure).toBe('')
+})
+
+test('a successful same-account check clears a stale failure even when no operations are pending',async()=>{
+ const identity=user();setOfflineAccount(identity);connection(true)
+ vi.stubGlobal('fetch',vi.fn().mockRejectedValueOnce(new DOMException('signal is aborted without reason','AbortError')).mockResolvedValue(Response.json({user:identity})))
+ await synchronizeOffline()
+ expect(offlineStatus().failure).toContain('Synchronization failed')
+ expect(await pendingOperations()).toEqual([])
+ await synchronizeOffline()
+ expect(offlineStatus()).toMatchObject({failure:'',pending:0,syncing:false})
+})
+
+test('account verification has a bounded 45-second deadline and replaces raw abort errors',async()=>{
+ const timers=vi.spyOn(window,'setTimeout')
+ const fetch=vi.fn((_url,options:RequestInit)=>new Promise<Response>((_resolve,reject)=>options.signal!.addEventListener('abort',()=>reject(options.signal!.reason),{once:true})))
+ vi.stubGlobal('fetch',fetch)
+ const request=guestRequest('/auth/session').catch(error=>error)
+ await vi.waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1))
+ const deadline=timers.mock.calls.find(([,delay])=>delay===45_000)
+ expect(deadline).toBeDefined()
+ ;(deadline![0] as ()=>void)()
+ const error=await request
+ expect(error).toBeInstanceOf(GuestRequestTimeout)
+ if(!(error instanceof GuestRequestTimeout))throw new Error('Expected a request timeout')
+ expect(error.message).toContain('Account verification timed out')
+ expect(error.message).not.toContain('signal is aborted')
+})
+
+test('timed-out sync retains the committed-but-unacknowledged operation and retries its exact ID',async()=>{
+ const identity=user(),item=record();setOfflineAccount(identity);const online=connection(false)
+ const op={operationId:crypto.randomUUID(),kind:'create' as const,transaction:item}
+ await cacheAccountValue('transactions',[]);await enqueueOperation(op)
+ const timers=vi.spyOn(window,'setTimeout'),attempts:string[]=[],committed=new Set<string>()
+ let fail=true
+ vi.stubGlobal('fetch',vi.fn(async(url,options)=>{
+  if(String(url).endsWith('/auth/session'))return Response.json({user:identity})
+  const operation=JSON.parse(options.body);attempts.push(operation.operationId);committed.add(operation.operationId)
+  if(!fail)return Response.json([item])
+  return new Promise<Response>((_resolve,reject)=>(options.signal as AbortSignal).addEventListener('abort',()=>reject(options.signal.reason),{once:true}))
+ }))
+ online.mockReturnValue(true);const first=synchronizeOffline()
+ await vi.waitFor(()=>expect(attempts).toHaveLength(1))
+ const deadline=timers.mock.calls.find(([,delay])=>delay===60_000)
+ expect(deadline).toBeDefined()
+ ;(deadline![0] as ()=>void)()
+ await first
+ expect(offlineStatus().failure).toContain('Transaction synchronization timed out')
+ expect(await pendingOperations()).toEqual([op])
+ expect(await cachedAccountValue('transactions')).toEqual([item])
+ fail=false;await synchronizeOffline()
+ expect(attempts).toEqual([op.operationId,op.operationId]);expect(committed.size).toBe(1)
+ expect(await pendingOperations()).toEqual([]);expect(offlineStatus().failure).toBe('')
 })
 
 test('different authenticated account cannot flush or view another account cache; logout isolates pending data',async()=>{

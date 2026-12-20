@@ -103,6 +103,10 @@ export function synchronizeOffline():Promise<void>{
         await status(id)
         if(account?.id===id)window.dispatchEvent(new Event('fintrk:offline-synchronized'))
       }
+      // A prior session/network failure can occur even with an empty queue.
+      // Clear it only after a successful same-account check and a drained queue;
+      // never remove pending operations or hide a different tab's pending work.
+      if(account?.id===id&&navigator.onLine!==false)await change(id,data=>{requireUnlocked(data);if(!data.operations.length)data.failure=''})
     }catch(error){
       const message=error instanceof GuestRequestError&&[404,409].includes(error.status)
         ? `Synchronization conflict: ${error.message} The record may have changed or been deleted. Your pending change is preserved; review it before retrying.`

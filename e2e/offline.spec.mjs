@@ -1,6 +1,33 @@
 import {test,expect,chromium} from '@playwright/test'
 import {mkdir} from 'node:fs/promises'
 
+test('a recovered synchronization clears an empty-queue network failure without discarding data',async({page})=>{
+ const identity={id:'32a00000-0000-4000-8000-000000000002',email:'rohangoswami1134@gmail.com'}
+ let fail=false,syncWrites=0
+ await page.route('**/api/**',async route=>{
+  const path=new URL(route.request().url()).pathname
+  const json=body=>route.fulfill({status:200,json:body})
+  if(path==='/api/auth/session')return fail?route.abort('timedout'):json({enabled:true,user:identity,canMigrateGuest:false})
+  if(path==='/api/transactions')return json([])
+  if(path==='/api/transactions/sync'){syncWrites++;return json([])}
+  if(path==='/api/profile')return json({displayName:'Sync recovery',voiceLanguage:'Automatic'})
+  if(path==='/api/goals')return json({goals:[],contributions:[]})
+  return route.continue()
+ })
+ await page.goto('/transactions')
+ const sync=page.getByRole('button',{name:'Sync',exact:true})
+ await expect(sync).toHaveAttribute('title',/No pending changes/)
+ await expect(sync).toHaveAttribute('aria-busy','false')
+ fail=true;await sync.click()
+ const dialog=page.getByRole('dialog',{name:'Synchronization',exact:true})
+ await expect(dialog.getByRole('alert')).toContainText('Pending changes are preserved')
+ await expect(sync).toHaveAttribute('title',/Synchronization failed/)
+ fail=false;await dialog.getByRole('button',{name:'Sync Now',exact:true}).click()
+ await expect(sync).toHaveAttribute('title',/No pending changes/)
+ await expect(dialog.getByRole('alert')).toHaveCount(0)
+ expect(syncWrites).toBe(0)
+})
+
 test('SPEC 32 offline manual entry and editing survive a browser restart and sync without duplicates',async({},testInfo)=>{
  test.setTimeout(90000)
  const profile=testInfo.outputPath('offline-profile');await mkdir(profile,{recursive:true})
