@@ -56,6 +56,7 @@ export function createAuthProvider(config: ServerConfig,transport: typeof fetch 
     async deleteUser(id) { const { error } = await admin().auth.admin.deleteUser(id,false); fail(error) },
     async migrate(guest,userId) {
       const { error } = await admin().rpc('fintrk_migrate_guest',{ p_guest: guest,p_user: userId }).abortSignal(AbortSignal.timeout(10_000))
+      if (error?.code === 'PT412') throw new AuthFailure(409,'Guest transfer requires INR and Asia/Kolkata on both ledgers. Guest records were kept.')
       if (error) throw new AuthFailure(error.code === 'PT409' ? 409 : error.code === 'PT404' ? 404 : 503,'Guest migration could not finish. Existing data is preserved; retry or resolve conflicting records.')
     },
   }
@@ -97,6 +98,7 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
     if (!enabled || !read(req,cookie)) return null
     const parsed = tokensSchema.safeParse(unseal(read(req,cookie)!))
     if (!parsed.success || parsed.data.expires <= clock()) throw new AuthFailure(401,'Your session expired. Sign in again or sign out to use guest access.')
+    if (req.get('X-FinTrk-Account') && req.get('X-FinTrk-Account') !== parsed.data.userId) throw new AuthFailure(401,'The account changed. Sign in to the original account before retrying.')
     let tokens: Tokens = parsed.data
     const expired = claims(tokens.access_token).exp*1000 <= clock()+5000
     if (expired) tokens = await api!.refresh(tokens.refresh_token)
@@ -122,7 +124,7 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
   function requireEnabled() { if (!enabled) throw new AuthFailure(503,'Cloud accounts are not configured. Guest access remains available.') }
   return {
     enabled,guard,session,clear,
-    async sendCode(email: string) { requireEnabled(); await api!.sendCode(email,true) },
+    async sendCode(email: string,create = true) { requireEnabled(); await api!.sendCode(email,create) },
     async verify(req: Request,res: Response,email: string,code: string) {
       requireEnabled()
       const tokens = await api!.verifyCode(email,code),user = await api!.getUser(tokens.access_token)

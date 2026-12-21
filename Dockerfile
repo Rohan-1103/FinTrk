@@ -22,6 +22,7 @@ COPY --from=build /app/shared/ ./shared/
 COPY --from=build /app/backend/package.json ./backend/
 COPY --from=build /app/backend/node_modules/ ./backend/node_modules/
 COPY --from=build /app/backend/dist/ ./backend/dist/
+COPY --from=build /app/backend/account-deletion/ ./backend/account-deletion/
 COPY --from=build /app/frontend/dist/ ./frontend/dist/
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node

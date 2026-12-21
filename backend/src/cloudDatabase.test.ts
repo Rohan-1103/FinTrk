@@ -13,6 +13,8 @@ import { AuthFailure,type AuthProvider } from './authentication.ts'
 import {calculateCurrentBudget,defaultBudgetConfig} from '@fintrk/transactions/budgetCalculations'
 import {planningProgress} from '@fintrk/transactions/planning'
 import {type RecurringRule} from '@fintrk/transactions/recurring'
+import {ledgerReportingDate,ledgerSetup,legacyLedger,legacyLedgerTime,parseMinorUnits} from '@fintrk/transactions/ledger'
+import {calculateFinancials} from '@fintrk/transactions/financialCalculations'
 
 const config = readConfig({ SUPABASE_URL: 'https://sql-test.supabase.co',SUPABASE_ANON_KEY: 'sb_publishable_fintrk_sql_test',SUPABASE_JWT_SECRET: 'sql-test-secret-not-a-live-supabase-project-key' })
 const pg = new PGlite()
@@ -20,6 +22,17 @@ let legacyUsageAfterMigration:{events:{owner:string;requestId?:string;tokens:num
 const guestA = 'a'.repeat(64),guestB = 'b'.repeat(64)
 const migrationOwner='c'.repeat(64),migrationRecord={id:randomUUID(),type:'expense',amountPaise:4001,description:'Pre SPEC 24',category:'Food & Drink',paymentMethod:'Cash',dateTime:'2026-11-29T12:00:00.000Z',source:'manual'}
 const legacyBudget={id:randomUUID(),name:'Legacy spending limit',type:'spending',targetPaise:100000,period:'monthly',startDate:'2026-01-01',endDate:'2026-01-31',category:null}
+const stagedUser={id:randomUUID(),email:'ledger-history@example.test',session:randomUUID()}
+const stagedRange={start:'2026-10-25',end:'2026-11-09'}
+const stagedRecords=Array.from({length:120},(_,index)=>({
+  id:randomUUID(),type:index%14===0?'income' as const:'expense' as const,
+  amountPaise: index%14===0 ? 120000 : 1501+index*67,description:`Ledger migration fixture ${index+1}`,
+  category:index%14===0?'Salary' as const:'Groceries' as const,paymentMethod:'UPI' as const,
+  dateTime:new Date(Date.UTC(2026,9,25+index%14,(index*3)%24,45)).toISOString(),source:'manual' as const,
+  ...(index%5===0?{timePrecision:'day' as const}:index%5===1?{timePrecision:'evening' as const}:{}),
+}))
+let stagedBefore:unknown[]
+let existingAccountWithoutLedgerRows:string
 beforeAll(async () => {
   await pg.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
     create schema auth; grant usage on schema auth to authenticated;
@@ -46,6 +59,19 @@ beforeAll(async () => {
   await pg.exec(readFileSync(new URL('../migrations/014_ai_usage.sql',import.meta.url),'utf8'))
   await pg.query('update fintrk.ai_usage set state=$1::jsonb',[JSON.stringify({events:[{id:randomUUID(),requestId:randomUUID(),owner:'f'.repeat(64),kind:'llm',model:'qwen/qwen3.8-27b',at:Date.now(),tokens:25,seconds:0}]})])
   await pg.exec(readFileSync(new URL('../migrations/015_security_privacy.sql',import.meta.url),'utf8'))
+  existingAccountWithoutLedgerRows=randomUUID()
+  await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',
+    [stagedUser.id,stagedUser.email,existingAccountWithoutLedgerRows,'empty-ledger-history@example.test'])
+  await pg.query('insert into auth.sessions(id,user_id) values ($1,$2)',[stagedUser.session,stagedUser.id])
+  await withStagedAccount(async tx=>{
+    await tx.query("select public.fintrk_execute('createGuest')")
+    await tx.query("select public.fintrk_execute('insertBatch',$1::jsonb)",[
+      JSON.stringify({records:stagedRecords,key:'ledger-migration-fixture'}),
+    ])
+  })
+  stagedBefore=await withStagedAccount(async tx=>(await tx.query<{result:unknown[]}>(
+    "select public.fintrk_execute('list') as result")).rows[0].result)
+  await pg.exec(readFileSync(new URL('../migrations/016_ledger_settings.sql',import.meta.url),'utf8'))
   legacyUsageAfterMigration=(await pg.query<{state:typeof legacyUsageAfterMigration}>('select state from fintrk.ai_usage')).rows[0].state
 },30_000)
 afterAll(async () => { await pg.close() })
@@ -54,6 +80,20 @@ afterAll(async () => { await pg.close() })
 // the real invoker RPC under authenticated + signed claims. Only hosted gateway
 // acceptance of the configured HS256 key needs the separate live procedure.
 const transport: typeof fetch = async (_url,options) => {
+  const path=String(_url)
+  if(path.endsWith('/fintrk_configure_ledger')) {
+    expect(new Headers(options?.headers).get('apikey')).toBe('sb_secret_auth_test_fixture')
+    const input=JSON.parse(String(options?.body))
+    try {
+      const result=await pg.transaction(async tx=>{
+        await tx.exec('set local role service_role')
+        await tx.query("select set_config('request.jwt.claims','{\"role\":\"service_role\"}',true)")
+        return (await tx.query<{result:unknown}>('select public.fintrk_configure_ledger($1,$2,$3,$4) as result',
+          [input.p_user,input.p_currency,input.p_digits,input.p_time_zone])).rows[0].result
+      })
+      return Response.json(result)
+    } catch(error) { return Response.json({code:(error as {code:string}).code},{status:400}) }
+  }
   const token = new Headers(options?.headers).get('Authorization')!.replace('Bearer ','')
   const [head,body,signature] = token.split('.')
   expect(signature).toBe(createHmac('sha256',config.SUPABASE_JWT_SECRET!).update(`${head}.${body}`).digest('base64url'))
@@ -64,7 +104,11 @@ const transport: typeof fetch = async (_url,options) => {
     const result = await pg.transaction(async tx => {
       await tx.exec('set local role authenticated')
       await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)])
-      return (await tx.query<{ result: unknown }>(String(_url).endsWith('/fintrk_profile') ? 'select public.fintrk_profile($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_recurring_review') ? 'select public.fintrk_recurring_review($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_offline') ? 'select public.fintrk_offline($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_confirm_mutation') ? 'select public.fintrk_confirm_mutation($1,$2::jsonb) as result' : String(_url).endsWith('/fintrk_sheets')?'select public.fintrk_sheets($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_notifications')?'select public.fintrk_notifications($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_recurring')?'select public.fintrk_recurring($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_plan')?'select public.fintrk_plan($1,$2::jsonb) as result':String(_url).endsWith('/fintrk_budget')?'select public.fintrk_budget($1,$2::jsonb) as result':'select public.fintrk_execute($1,$2::jsonb) as result',[payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
+      const functions=['fintrk_get_ledger','fintrk_profile','fintrk_recurring_review','fintrk_offline',
+        'fintrk_confirm_mutation','fintrk_sheets','fintrk_notifications','fintrk_recurring','fintrk_plan','fintrk_budget']
+      const rpc=functions.find(name=>path.endsWith('/'+name))??'fintrk_execute'
+      return (await tx.query<{ result: unknown }>(`select public.${rpc}($1,$2::jsonb) as result`,
+        [payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
     })
     return new Response(JSON.stringify(result),{ headers: { 'Content-Type': 'application/json' } })
   } catch (error) {
@@ -72,6 +116,60 @@ const transport: typeof fetch = async (_url,options) => {
   }
 }
 const repository = openCloudDatabase(config,transport)
+function withStagedAccount<T>(operation:(tx:import('@electric-sql/pglite').Transaction)=>Promise<T>) {
+  return pg.transaction(async tx=>{
+    await tx.exec('set local role authenticated')
+    await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({
+      role:'authenticated',sub:stagedUser.id,session_id:stagedUser.session,
+    })])
+    return operation(tx)
+  })
+}
+
+test('the ledger migration preserves existing IDs, timestamps and INR totals, including an existing empty account',async()=>{
+  const after=await withStagedAccount(async tx=>(await tx.query<{result:typeof stagedRecords}>(
+    "select public.fintrk_execute('list') as result")).rows[0].result)
+  expect(after).toEqual(stagedBefore)
+  expect(new Set(after.map(record=>record.id))).toEqual(new Set(stagedRecords.map(record=>record.id)))
+  const totals=calculateFinancials(after,stagedRange,new Date('2026-11-01T12:00:00Z'))
+  expect(totals.totalIncomePaise).toBe(stagedRecords.filter(record=>record.type==='income')
+    .reduce((sum,record)=>sum+record.amountPaise,0))
+  expect(totals.totalExpensesPaise).toBe(stagedRecords.filter(record=>record.type==='expense')
+    .reduce((sum,record)=>sum+record.amountPaise,0))
+  for(const user of [stagedUser.id,existingAccountWithoutLedgerRows]) {
+    const {rows}=await pg.query('select fintrk.ledger_settings_json($1) as settings',[user])
+    expect(rows[0]).toEqual({settings:legacyLedger})
+  }
+})
+
+test('minor-unit parsing uses ISO precision without rounding or unsafe integers',()=>{
+  expect(parseMinorUnits('109.09',ledgerSetup({currency:'INR',reportingTimeZone:'Asia/Kolkata'}).minorUnitDigits)).toBe(10909)
+  expect(parseMinorUnits('109',ledgerSetup({currency:'JPY',reportingTimeZone:'Asia/Tokyo'}).minorUnitDigits)).toBe(109)
+  expect(parseMinorUnits('109.009',ledgerSetup({currency:'KWD',reportingTimeZone:'Asia/Kuwait'}).minorUnitDigits)).toBe(109009)
+  expect(parseMinorUnits('90071992547409.91',2)).toBe(Number.MAX_SAFE_INTEGER)
+  for(const [value,digits] of [['109.1',0],['109.001',2],['109.0001',3],['90071992547409.92',2]] as const) {
+    expect(()=>parseMinorUnits(value,digits)).toThrow(RangeError)
+  }
+  expect(()=>ledgerSetup({currency:'ZZZ',reportingTimeZone:'UTC'})).toThrow(RangeError)
+})
+
+test('midnight and DST use the reporting zone while civil dates and approximate periods remain separate',()=>{
+  const zone='America/New_York'
+  const instant=(value:string)=>ledgerReportingDate({kind:'instant',instant:value},zone)
+  expect(instant('2026-03-08T04:59:59Z')).toBe('2026-03-07')
+  expect(instant('2026-03-08T05:00:00Z')).toBe('2026-03-08')
+  expect(instant('2026-03-09T04:00:00Z')).toBe('2026-03-09')
+  expect(instant('2026-11-01T01:30:00-04:00')).toBe('2026-11-01')
+  expect(instant('2026-11-01T01:30:00-05:00')).toBe('2026-11-01')
+  const dateTime='2026-03-08T00:30:00+05:30'
+  const day=legacyLedgerTime({dateTime,timePrecision:'day'})
+  const approximate=legacyLedgerTime({dateTime,timePrecision:'morning'})
+  expect(day).toEqual({kind:'day',date:'2026-03-08'})
+  expect(approximate).toEqual({kind:'approximate',date:'2026-03-08',period:'morning'})
+  expect(ledgerReportingDate(day,zone)).toBe('2026-03-08')
+  expect(ledgerReportingDate(approximate,zone)).toBe('2026-03-08')
+  expect(instant(dateTime)).toBe('2026-03-07')
+})
 test('SPEC 24 migration preserves existing cloud records and IDs with no metadata defaults in API',async()=>{
  expect(await repository.list(migrationOwner)).toEqual([migrationRecord])
  await repository.update(migrationOwner,migrationRecord.id,{merchant:'Tea shop',notes:'Preserved',tags:['Home','home']})
@@ -240,12 +338,16 @@ async function accountFixture(googleTransport?:typeof fetch) {
         await connection.exec('set local role service_role')
         await connection.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({ role: 'service_role' })])
         try { await connection.query('select public.fintrk_migrate_guest($1,$2)',[guest,userId]) }
-        catch { throw new AuthFailure(409,'Migration conflicts with existing records') }
+        catch (error) {
+          if((error as {code?:string}).code==='PT412') throw new AuthFailure(409,'Guest transfer requires matching ledger settings.')
+          throw new AuthFailure(409,'Migration conflicts with existing records')
+        }
       })
     },
   }
   const authConfig = readConfig({ SUPABASE_URL: config.SUPABASE_URL,SUPABASE_ANON_KEY: config.SUPABASE_ANON_KEY,SUPABASE_JWT_SECRET: config.SUPABASE_JWT_SECRET,SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_auth_test_fixture',...(googleTransport?{GOOGLE_CLIENT_ID:'cloud-fixture-google-client',GOOGLE_CLIENT_SECRET:'cloud-fixture-google-secret',GOOGLE_REDIRECT_URI:'http://127.0.0.1/api/sheets/callback',GOOGLE_TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64')}:{}) })
-  const app = createApp(authConfig,undefined,undefined,() => new Date(Date.now()+flags.offset),repository,provider,undefined,googleTransport)
+  const app = createApp(authConfig,undefined,undefined,() => new Date(Date.now()+flags.offset),
+    openCloudDatabase(authConfig,transport),provider,undefined,googleTransport)
   const first = request.agent(app),second = request.agent(app)
   async function login(agent: typeof first,email = users[0].email) {
     await agent.post('/api/auth/code').send({ email }).expect(200)
@@ -253,6 +355,63 @@ async function accountFixture(googleTransport?:typeof fetch) {
   }
   return { app,first,second,users,sent,deleted,flags,login,sessions }
 }
+
+test('ledger setup is owner-scoped and immutable, and an incompatible transfer preserves the guest',async()=>{
+  const {first,second,users,login}=await accountFixture()
+  const record=transaction({description:'Guest data retains its original currency'})
+  expect((await first.get('/api/ledger').expect(200)).body)
+    .toEqual({settings:legacyLedger,guest:true,setupRequired:false})
+  await first.post('/api/transactions').send(record).expect(201)
+  await login(first)
+  const pending=(await first.get('/api/ledger').expect(200)).body
+  expect(pending).toMatchObject({settings:null,guest:false,setupRequired:true})
+  expect(pending.choices.currencies).toContainEqual({currency:'KWD',minorUnitDigits:3})
+  expect(pending.choices.timeZones).toContain('Asia/Kolkata')
+  const choice={currency:'JPY',reportingTimeZone:'America/New_York'}
+  await first.put('/api/ledger').send(choice).expect(401)
+  await first.put('/api/ledger').set('X-FinTrk-Account',users[1].id).send(choice).expect(401)
+  await first.put('/api/ledger').set('X-FinTrk-Account',users[0].id).send({...choice,currency:'ZZZ'}).expect(400)
+  await first.put('/api/ledger').set('X-FinTrk-Account',users[0].id).send({...choice,reportingTimeZone:'+05:30'}).expect(400)
+  const saved={settings:{...choice,minorUnitDigits:0},guest:false,setupRequired:false}
+  for(let attempt=0;attempt<2;attempt++) {
+    expect((await first.put('/api/ledger').set('X-FinTrk-Account',users[0].id).send(choice).expect(200)).body).toEqual(saved)
+  }
+  expect((await first.get('/api/ledger').expect(200)).body).toEqual(saved)
+  await first.put('/api/ledger').set('X-FinTrk-Account',users[0].id).send(legacyLedger).expect(400)
+  await first.put('/api/ledger').set('X-FinTrk-Account',users[0].id)
+    .send({currency:'INR',reportingTimeZone:'Asia/Kolkata'}).expect(409)
+  await first.post('/api/transactions').send(record).expect(409)
+  await first.post('/api/auth/migrate-guest').send({confirmation:'MIGRATE_GUEST_DATA'}).expect(409)
+  await login(second,users[1].email)
+  expect((await second.get('/api/ledger').expect(200)).body).toMatchObject({settings:null,setupRequired:true})
+  await second.get('/api/profile').expect(200)
+  expect((await second.get('/api/ledger').expect(200)).body).toEqual({settings:legacyLedger,guest:false,setupRequired:false})
+  await second.put('/api/ledger').set('X-FinTrk-Account',users[1].id).send(choice).expect(409)
+  await first.post('/api/auth/sign-out').send({}).expect(200)
+  expect((await first.get('/api/transactions').expect(200)).body).toEqual([record])
+})
+test('public deletion page is served independently and uses an existing verified account with a bound deletion challenge', async () => {
+  const { app,first,users,sent,deleted } = await accountFixture()
+  const page = await first.get('/delete-account').expect(200).expect('Cache-Control','no-store')
+  expect(page.text).toContain('Delete your FinTrk account')
+  expect(page.text).toContain('/delete-account.js')
+  await first.get('/delete-account.js').expect(200).expect('Cache-Control','no-store')
+  await first.post('/api/auth/code').set('Origin','https://elsewhere.example.test').send({
+    email:users[0].email,intent:'account-deletion',
+  }).expect(403)
+  await first.post('/api/auth/code').send({ email:users[0].email,intent:'account-deletion' }).expect(200)
+  expect(sent.at(-1)).toEqual({email:users[0].email,create:false})
+  await first.post('/api/auth/verify').send({ email:users[0].email,code:'123456' }).expect(200)
+  await first.post('/api/auth/delete-code').set('X-FinTrk-Account',users[1].id).send({}).expect(401)
+  await first.post('/api/auth/delete-code').set('X-FinTrk-Account',users[0].id).send({}).expect(200)
+  await first.delete('/api/auth/account').set('X-FinTrk-Account',users[1].id)
+    .send({confirmation:'DELETE_ACCOUNT',code:'123456'}).expect(401)
+  expect(deleted).toEqual([])
+  await first.delete('/api/auth/account').set('X-FinTrk-Account',users[0].id)
+    .send({confirmation:'DELETE_ACCOUNT',code:'123456'}).expect(200)
+  expect(deleted).toEqual([users[0].id])
+})
+
 test('optional email authentication validates sessions, keeps guest access, isolates users and never sends tokens to the frontend', async () => {
   const fixture = await accountFixture(),{ first,second,users,login } = fixture
   const guest = transaction({ description: 'Separate guest record' })

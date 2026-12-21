@@ -1,5 +1,6 @@
 import {notificationPreferencesSchema,notificationStateSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
 import {reportingDate} from '@fintrk/transactions/financialCalculations'
+import {ledgerSettingsSchema} from '@fintrk/transactions/ledger'
 import {recurringStateSchema,recurringChangeSchema,prepareRecurringCreation,generateRecurring,validateRecurringRule,changeRecurringDraft} from '@fintrk/transactions/recurring'
 import type {RecurringState} from '@fintrk/transactions/recurring'
 import { createHmac,createHash } from 'node:crypto'
@@ -28,6 +29,9 @@ export function guestAccessToken(guest: string, secret: string, now = Date.now()
 }
 
 export function accountOwner(userId: string) { return createHash('sha256').update(`account:${uuid.parse(userId)}`).digest('hex') }
+export class LegacyLedgerUnavailable extends DatabaseConflict {
+  constructor() { super('This ledger uses a different currency or reporting time zone. Use FinTrk on Android.') }
+}
 export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string },clock:()=>Date=()=>new Date()): Repository {
   if (config.storageMode !== 'supabase' || !config.SUPABASE_URL || !config.SUPABASE_ANON_KEY || !config.SUPABASE_JWT_SECRET) throw new Error('Complete Supabase configuration is required.')
   async function aiUsage(operation:'read'|'save',revision=0,state:AIState={events:[]}){
@@ -50,6 +54,7 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
       if (error) {
         // Never relay provider details, SQL, project keys or tokens to the caller.
         if (error.code === 'PT404') throw new DatabaseNotFound('Record not found.')
+        if (error.code === 'PT412') throw new LegacyLedgerUnavailable()
         if (error.code === 'PT409' || error.code === '23505') throw new DatabaseConflict('The record or retry conflicts with existing guest data. Check the goal period, contribution or request details.')
         if (error.code === '23514' || error.code.startsWith('22')) throw new DatabaseInvalid('Invalid record or update.')
         throw new DatabaseUnavailable()
@@ -102,6 +107,21 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
   }
   return {
     storageMode: 'supabase',
+    getLedgerSettings: async owner => output(ledgerSettingsSchema.nullable(),await execute(owner,'read',{},'fintrk_get_ledger')),
+    configureLedgerSettings: async (owner,settings) => {
+      if (!identity || owner!==accountOwner(identity.userId) || !config.SUPABASE_SERVICE_ROLE_KEY) throw new DatabaseUnavailable()
+      const client=createClient(config.SUPABASE_URL!,config.SUPABASE_SERVICE_ROLE_KEY,{
+        auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport},
+      })
+      const {data,error}=await client.rpc('fintrk_configure_ledger',{
+        p_user:identity.userId,p_currency:settings.currency,p_digits:settings.minorUnitDigits,
+        p_time_zone:settings.reportingTimeZone,
+      }).abortSignal(AbortSignal.timeout(10000))
+      if (error?.code==='PT409') throw new DatabaseConflict('This account already has ledger settings.')
+      if (error?.code==='23514') throw new DatabaseInvalid('The ledger settings are invalid.')
+      if (error) throw new DatabaseUnavailable()
+      return output(ledgerSettingsSchema,data)
+    },
     readAIUsage:async()=>await aiUsage('read') as {revision:number;state:AIState},
     saveAIUsage:async(revision,state)=>await aiUsage('save',revision,state) as boolean,
     getSheetsData:async guest=>output(z.string().nullable(),await execute(guest,'read',{},'fintrk_sheets')),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseMinorUnits } from './ledger.ts'
 
 export const paymentMethods = ['Cash', 'UPI', 'Debit Card', 'Credit Card', 'Bank Transfer', 'Wallet', 'Other', 'Unspecified'] as const
 export const categories = ['Food & Drink', 'Groceries', 'Transport', 'Shopping', 'Bills & Utilities', 'Health', 'Entertainment', 'Salary', 'Business', 'Gifts', 'Other'] as const
@@ -7,13 +8,12 @@ export const expenseCategories = categories.filter(category=>category!=='Salary'
 
 const amountMessage = 'Enter a positive amount with at most two decimal places.'
 export const amountInputSchema = z.string().trim().regex(/^\d+(\.\d{1,2})?$/, amountMessage).transform((value, context) => {
-  const [rupees, fraction = ''] = value.split('.')
-  const paise = BigInt(rupees) * 100n + BigInt(fraction.padEnd(2, '0'))
-  if (paise <= 0n || paise > BigInt(Number.MAX_SAFE_INTEGER)) {
+  try {
+    return parseMinorUnits(value,2)
+  } catch {
     context.addIssue({ code: 'custom', message: 'Amount must be positive and within the supported range.' })
     return z.NEVER
   }
-  return Number(paise)
 })
 
 export const transactionSchema = z.object({

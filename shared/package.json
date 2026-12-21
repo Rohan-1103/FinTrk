@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./ledger": "./ledger.ts",
     "./financialCalculations": "./financialCalculations.ts",
     "./goalCalculations": "./goalCalculations.ts",
     "./financialQueries": "./financialQueries.ts",

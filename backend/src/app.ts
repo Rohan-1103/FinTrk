@@ -22,6 +22,8 @@ import {AIUsage} from './aiUsage.ts'
 import {createGuestRouter} from './guestSession.ts'
 import {securityHeaders,sameOriginAPI,RequestLimits} from './security.ts'
 import {createGoogleSheets} from './googleSheets.ts'
+import {createLedgerRouter} from './ledgerRoutes.ts'
+import {LegacyLedgerUnavailable} from './cloudDatabase.ts'
 
 export function createApp(config: ServerConfig = readConfig(), transcribe: TranscribeAudio = createGroqTranscriber(config), interpret: InterpretText = createGroqInterpreter(config), clock: () => Date = () => new Date(), database: Repository = createStorage(config, ':memory:'), authProvider?: AuthProvider, frontendDirectory = fileURLToPath(new URL('../../frontend/dist/', import.meta.url)),googleTransport:typeof fetch=fetch) {
   const application = express()
@@ -44,7 +46,18 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
     response.set('Cache-Control', 'no-store').json({ configured: Boolean(config.GROQ_API_KEY) })
   })
   const google=createGoogleSheets(config,googleTransport,clock)
-  const authentication = createAuthentication(config,database,authProvider,() => clock().getTime(),{clearOwner:owner=>contexts.clearOwner(owner),prepareDeletion:(owner,repo)=>google.prepareDeletion(repo,owner)})
+  const authentication = createAuthentication(config,database,authProvider,() => clock().getTime(),{
+    clearOwner:owner=>contexts.clearOwner(owner),
+    prepareDeletion:async(owner,repo)=>{
+      try { return await google.prepareDeletion(repo,owner) }
+      catch(error) {
+        // A ledger isolated from the legacy Sheets API cannot have a Sheets grant.
+        if(error instanceof LegacyLedgerUnavailable) return async()=>true
+        throw error
+      }
+    },
+  })
+  application.use('/api/ledger',authentication.guard,createLedgerRouter())
   application.use('/api/voice',authentication.guard,createGuestRouter(database,true),(_req,res,next)=>usage.run(res.locals.guest,next),createVoiceRouter(config, transcribe))
   application.use('/api/assistant', authentication.guard, createAssistantRouter(config, interpret, clock, database, contexts,usage))
   application.use('/api/auth',createAuthRouter(authentication,database,limits))
@@ -60,6 +73,12 @@ export function createApp(config: ServerConfig = readConfig(), transcribe: Trans
   application.use(errors)
   // API misses must never return the SPA document.
   application.use('/api', (_request, response) => { response.status(404).json({ error: 'API endpoint not found.' }) })
+  for (const [route,file] of [['/delete-account','index.html'],['/delete-account.js','delete-account.js']]) {
+    application.get(route,(_request,response,next) => {
+      response.set('Cache-Control','no-store')
+      response.sendFile(file,{ root:fileURLToPath(new URL('../account-deletion/',import.meta.url)) },error=>{if(error)next(error)})
+    })
+  }
   application.use(express.static(frontendDirectory, { index: false, setHeaders(response,path){if(/(?:offline-worker\.js|manifest\.webmanifest|offline\.html)$/.test(path))response.setHeader('Cache-Control','no-cache')} }))
   application.get('/{*splat}', (request, response, next) => {
     if (!request.accepts('html') || extname(request.path) || request.path.split('/').some(segment => segment.startsWith('.'))) { next(); return }

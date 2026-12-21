@@ -1,15 +1,11 @@
 import type { Transaction } from './index.ts'
+import { instantReportingDate,ledgerReportingDate,legacyLedger,legacyLedgerTime } from './ledger.ts'
 
 export type DatePeriod = 'today' | 'week' | 'month' | 'year' | 'custom'
 export type ReportingRange = { start: string; end: string }
 const dayMilliseconds = 86_400_000
-const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
-
-export function reportingDate(date: Date | string): string {
-  const parts = indiaDate.formatToParts(new Date(date))
-  const part = (type: string) => parts.find(item => item.type === type)!.value
-  return `${part('year')}-${part('month')}-${part('day')}`
-}
+export const reportingDate = instantReportingDate
+const transactionReportingDate=(transaction:Transaction)=>ledgerReportingDate(legacyLedgerTime(transaction),legacyLedger.reportingTimeZone)
 
 function parseDay(value: string): Date {
   const date = new Date(`${value}T00:00:00Z`)
@@ -55,7 +51,7 @@ export function getReportingRange(period: DatePeriod, now: Date, custom?: Report
 export function filterTransactions(transactions: readonly Transaction[], range: ReportingRange): Transaction[] {
   validateRange(range)
   return transactions.filter(transaction => {
-    const date = reportingDate(transaction.dateTime)
+    const date = transactionReportingDate(transaction)
     return !transaction.deletedAt && date >= range.start && date <= range.end
   })
 }
@@ -76,7 +72,7 @@ export function calculateFinancials(transactions: readonly Transaction[], range:
   const categoryTotals = new Map<string, number>()
   const dailyTotals = new Map<string, number>()
   for (const transaction of transactions) {
-    if (!transaction.deletedAt && transaction.type === 'expense' && reportingDate(transaction.dateTime) === today) {
+    if (!transaction.deletedAt && transaction.type === 'expense' && transactionReportingDate(transaction) === today) {
       todayExpensesPaise = addPaise(todayExpensesPaise, transaction.amountPaise * (transaction.refundOf ? -1 : 1))
     }
   }
@@ -87,7 +83,7 @@ export function calculateFinancials(transactions: readonly Transaction[], range:
       const expense = transaction.amountPaise * (transaction.refundOf ? -1 : 1)
       totalExpensesPaise = addPaise(totalExpensesPaise, expense)
       categoryTotals.set(transaction.category, addPaise(categoryTotals.get(transaction.category) ?? 0, expense))
-      const date = reportingDate(transaction.dateTime)
+      const date = transactionReportingDate(transaction)
       dailyTotals.set(date, addPaise(dailyTotals.get(date) ?? 0, expense))
     }
   }

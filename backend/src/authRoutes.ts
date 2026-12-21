@@ -29,7 +29,11 @@ export function createAuthRouter(auth: Authentication,database: Repository,limit
     const current = await auth.session(req,res),source = auth.enabled ? auth.guest(req) : null
     res.json({ enabled: auth.enabled,user: current?.user ?? null,canMigrateGuest: Boolean(current && source && await database.hasGuest(source)) })
   })
-  router.post('/code',async (req,res) => { const body = z.object({ email }).strict().parse(req.body); await auth.sendCode(body.email); res.json({ sent: true }) })
+  router.post('/code',async (req,res) => {
+    const body = z.object({ email,intent:z.literal('account-deletion').optional() }).strict().parse(req.body)
+    await auth.sendCode(body.email,body.intent !== 'account-deletion')
+    res.json({ sent: true })
+  })
   router.post('/verify',async (req,res) => { const body = z.object({ email,code }).strict().parse(req.body); res.json({ user: await auth.verify(req,res,body.email,body.code) }) })
   router.post('/sign-out',async (req,res) => { z.object({}).strict().parse(req.body); res.json({ signedOut: true,revoked: await auth.signOut(req,res) }) })
   router.post('/migrate-guest',async (req,res) => { z.object({ confirmation: z.literal('MIGRATE_GUEST_DATA') }).strict().parse(req.body); await auth.migrate(req,res); res.json({ migrated: true }) })
