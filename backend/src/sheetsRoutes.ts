@@ -27,6 +27,8 @@ export function createSheetsRouter(config:ServerConfig,database:Repository,guard
  // Move it out of the fragment before submitting it so it stays out of request URLs.
  router.get('/native/browser',(_req,res)=>{
   const nonce=randomBytes(18).toString('base64url')
+  // Preserve the same-origin form's Origin header while omitting referrers to Google.
+  res.set('Referrer-Policy','same-origin')
   res.set('Content-Security-Policy',`default-src 'none'; script-src 'nonce-${nonce}'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'`)
   res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect FinTrk to Google Sheets</title><p>Return to FinTrk to restart Google Sheets authorization if this page does not continue.</p><form method="post" action="/api/sheets/native/browser"><input type="hidden" name="ticket"></form><script nonce="${nonce}">const ticket=location.hash.slice(1);history.replaceState(null,'',location.pathname);if(${ticketShape}.test(ticket)&&ticket.length<=3800){document.forms[0].elements.ticket.value=ticket;document.forms[0].submit()}</script></html>`)
  })

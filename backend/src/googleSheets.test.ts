@@ -163,7 +163,7 @@ test('Android browser consent requires the browser cookie and app proof, and onl
  expect(launch.pathname).toBe('/api/sheets/native/browser')
  expect(launch.search).toBe('')
  expect(launch.href).not.toContain(start.body.proof)
- await browser.get(launch.pathname).expect(200).expect('Referrer-Policy','no-referrer')
+ await browser.get(launch.pathname).expect(200).expect('Referrer-Policy','same-origin')
  const redirect=await browser.post(launch.pathname).type('form').send({ticket:launchTicket}).expect(303)
  expect(redirect.headers['set-cookie'][0]).toContain('HttpOnly')
  const google=new URL(redirect.headers.location)
@@ -171,7 +171,7 @@ test('Android browser consent requires the browser cookie and app proof, and onl
  expect(google.searchParams.get('scope')).toBe(`openid email ${sheetsScope}`)
  const callback=`/api/sheets/callback?state=${google.searchParams.get('state')}&code=private-code`
  await native.get(callback).expect(303)
- const returned=await browser.get(callback).expect(200)
+ const returned=await browser.get(callback).expect(200).expect('Referrer-Policy','no-referrer')
  expect(returned.text).not.toContain('private-code')
  expect(returned.text).not.toContain(start.body.proof)
  const result=returned.text.match(/intent:\/\/sheets\/complete\/(v1\.[A-Za-z0-9_-]+)#Intent;scheme=com\.fintrk\.app\.debug;/)?.[1]
