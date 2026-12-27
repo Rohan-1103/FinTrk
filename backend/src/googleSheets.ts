@@ -22,6 +22,10 @@ export function createGoogleSheets(config:ServerConfig,transport:typeof fetch=fe
  let configured=false
  try{const url=new URL(config.GOOGLE_REDIRECT_URI??'');configured=!!(config.authEnabled&&vault.valid&&config.GOOGLE_CLIENT_ID&&config.GOOGLE_CLIENT_SECRET&&url.pathname==='/api/sheets/callback'&&!url.search&&!url.hash&&!url.username&&!url.password&&(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)))}catch{/* Optional integration remains disabled. */}
  const now=()=>clock().getTime(),hash=(value:string)=>createHash('sha256').update(value).digest('hex')
+ function authorizationUrl(flow: z.infer<typeof sheetsFlowSchema>) {
+  const query=new URLSearchParams({client_id:config.GOOGLE_CLIENT_ID!,redirect_uri:config.GOOGLE_REDIRECT_URI!,response_type:'code',scope:`openid email ${sheetsScope}`,access_type:'offline',prompt:'consent select_account',include_granted_scopes:'false',state:flow.nonce,code_challenge:createHash('sha256').update(flow.verifier).digest('base64url'),code_challenge_method:'S256'})
+  return `https://accounts.google.com/o/oauth2/v2/auth?${query}`
+ }
  const decode=(raw:string|null,owner:string)=>raw?stateSchema.parse(vault.open(raw,owner)):empty()
  const view=(state:State,authenticated=true)=>({configured,authenticated,connected:!!state.tokens&&!state.needsReconnect,googleEmail:state.email,spreadsheetId:state.spreadsheetId,missing:state.missing,creationPending:!!state.creation,creationUncertain:!!state.creation?.attempted,uncertain:state.uncertain,reconnectRequired:state.needsReconnect,lastExportAt:state.lastExportAt,lastExportCount:state.lastExportCount,retryAfter:state.retryAfter})
  async function locked<T>(repo:Repository,owner:string,action:(state:State,save:()=>Promise<void>)=>Promise<T>){
@@ -95,7 +99,8 @@ export function createGoogleSheets(config:ServerConfig,transport:typeof fetch=fe
    return async()=>{if(!token)return true;try{const response=await transport('https://oauth2.googleapis.com/revoke',{method:'POST',body:new URLSearchParams({token}),redirect:'error',signal:AbortSignal.timeout(5000)});return response.ok}catch{return false}}
   },
   async status(repo:Repository,owner:string|null){return view(configured&&owner?decode(await repo.getSheetsData(owner),owner):empty(),!!owner)},
-  connect:(repo:Repository,owner:string,userId:string)=>locked(repo,owner,async(state,save)=>{const flow={owner,userId,nonce:randomBytes(32).toString('base64url'),verifier:randomBytes(32).toString('base64url'),expires:now()+600000};state.oauthNonce=hash(flow.nonce);state.oauthExpires=flow.expires;await save();const query=new URLSearchParams({client_id:config.GOOGLE_CLIENT_ID!,redirect_uri:config.GOOGLE_REDIRECT_URI!,response_type:'code',scope:`openid email ${sheetsScope}`,access_type:'offline',prompt:'consent select_account',include_granted_scopes:'false',state:flow.nonce,code_challenge: createHash('sha256').update(flow.verifier).digest('base64url'),code_challenge_method:'S256'});return {flow,url:`https://accounts.google.com/o/oauth2/v2/auth?${query}`}}),
+  authorizationUrl,
+  connect:(repo:Repository,owner:string,userId:string)=>locked(repo,owner,async(state,save)=>{const flow={owner,userId,nonce:randomBytes(32).toString('base64url'),verifier:randomBytes(32).toString('base64url'),expires:now()+600000};state.oauthNonce=hash(flow.nonce);state.oauthExpires=flow.expires;await save();return {flow,url:authorizationUrl(flow)}}),
   finish:(repo:Repository,owner:string,userId:string,input:unknown)=>locked(repo,owner,async(state,save)=>{
    const flow=sheetsFlowSchema.parse(input),nonce=hash(flow.nonce)
    if(flow.owner!==owner||flow.userId!==userId||flow.expires<=now()||!flow.code)throw new SheetsError(401,'Google connection expired or belongs to a different FinTrk account. Start again.')

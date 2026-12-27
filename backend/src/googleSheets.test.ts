@@ -128,9 +128,14 @@ test('absent or incomplete Google credentials disable only the optional integrat
  expect(createGoogleSheets({...f.cfg,GOOGLE_CLIENT_SECRET:undefined}).configured).toBe(false);expect(createGoogleSheets({...f.cfg,GOOGLE_TOKEN_ENCRYPTION_KEY:'bad-key'}).configured).toBe(false)
 })
 
+function sheetsApp(f:ReturnType<typeof fixture>) {
+ const app=express(),guard:express.RequestHandler=(req,res,next)=>{if(req.get('X-Test-Account')==='owner'){res.locals.account={id:account,email:'rohangoswami1134@gmail.com'};res.locals.accountOwner=owner;res.locals.repository=f.db}else if(req.get('X-Test-Account')==='other'){res.locals.account={id:otherAccount,email:'thefragrancetake@gmail.com'};res.locals.accountOwner=other;res.locals.repository=f.db}next()}
+ app.use('/api/sheets',createSheetsRouter(f.cfg,f.db,guard,f.now,f.transport))
+ return app
+}
+
 test('HTTP OAuth callback needs its bound cookie and same authenticated owner, and every export/replacement requires explicit confirmation',async()=>{
- const f=fixture(),app=express(),guard:express.RequestHandler=(req,res,next)=>{if(req.get('X-Test-Account')==='owner'){res.locals.account={id:account,email:'rohangoswami1134@gmail.com'};res.locals.accountOwner=owner;res.locals.repository=f.db}else if(req.get('X-Test-Account')==='other'){res.locals.account={id:otherAccount,email:'thefragrancetake@gmail.com'};res.locals.accountOwner=other;res.locals.repository=f.db}next()}
- app.use('/api/sheets',createSheetsRouter(f.cfg,f.db,guard,f.now,f.transport));const user=request.agent(app)
+ const f=fixture(),app=sheetsApp(f),user=request.agent(app)
  await user.post('/api/sheets/connect').send({confirmation:'CONNECT_GOOGLE_SHEETS'}).expect(401)
  const start=await user.post('/api/sheets/connect').set('X-Test-Account','owner').send({confirmation:'CONNECT_GOOGLE_SHEETS'}).expect(200),url=new URL(start.body.url)
  expect(start.headers['set-cookie'][0]).toContain('HttpOnly');expect(start.headers['set-cookie'][0]).toContain('SameSite=Lax');expect(start.body).not.toHaveProperty('flow')
@@ -145,6 +150,46 @@ test('HTTP OAuth callback needs its bound cookie and same authenticated owner, a
  await user.post('/api/sheets/replace').set('X-Test-Account','owner').send({spreadsheetId:'workbook_1'}).expect(400)
  await user.post('/api/sheets/disconnect').set('X-Test-Account','owner').send({confirmation:'DISCONNECT_GOOGLE_SHEETS'}).expect(200)
  expect((await user.get('/api/sheets/status').set('X-Test-Account','owner')).body).toMatchObject({connected:false,spreadsheetId:'workbook_1'})
+})
+
+test('Android browser consent requires the browser cookie and app proof, and only the initiating owner can finish',async()=>{
+ const f=fixture(), app=sheetsApp(f), native=request(app), browser=request.agent(app)
+ f.db.insertBatch(owner,[record()],'native-export-fixture')
+ const connect={app:'com.fintrk.app.debug',confirmation:'CONNECT_GOOGLE_SHEETS'}
+ await native.post('/api/sheets/native/connect').send(connect).expect(401)
+ const start=await native.post('/api/sheets/native/connect').set('X-Test-Account','owner').send(connect).expect(200)
+ expect(start.headers['set-cookie']).toBeUndefined()
+ const launch=new URL(start.body.url), launchTicket=launch.hash.slice(1)
+ expect(launch.pathname).toBe('/api/sheets/native/browser')
+ expect(launch.search).toBe('')
+ expect(launch.href).not.toContain(start.body.proof)
+ await browser.get(launch.pathname).expect(200).expect('Referrer-Policy','no-referrer')
+ const redirect=await browser.post(launch.pathname).type('form').send({ticket:launchTicket}).expect(303)
+ expect(redirect.headers['set-cookie'][0]).toContain('HttpOnly')
+ const google=new URL(redirect.headers.location)
+ expect(google.origin).toBe('https://accounts.google.com')
+ expect(google.searchParams.get('scope')).toBe(`openid email ${sheetsScope}`)
+ const callback=`/api/sheets/callback?state=${google.searchParams.get('state')}&code=private-code`
+ await native.get(callback).expect(303)
+ const returned=await browser.get(callback).expect(200)
+ expect(returned.text).not.toContain('private-code')
+ expect(returned.text).not.toContain(start.body.proof)
+ const result=returned.text.match(/intent:\/\/sheets\/complete\/(v1\.[A-Za-z0-9_-]+)#Intent;scheme=com\.fintrk\.app\.debug;/)?.[1]
+ expect(result).toBeTruthy()
+ const finish={result,proof:start.body.proof}
+ await native.post('/api/sheets/native/finish').send(finish).expect(401)
+ await native.post('/api/sheets/native/finish').set('X-Test-Account','other').send(finish).expect(401)
+ await native.post('/api/sheets/native/finish').set('X-Test-Account','owner').send({...finish,proof:'a'.repeat(43)}).expect(401)
+ await native.post('/api/sheets/native/finish').set('X-Test-Account','owner').send({...finish,result:launchTicket}).expect(401)
+ expect(f.calls).toHaveLength(0)
+ const completed=await native.post('/api/sheets/native/finish').set('X-Test-Account','owner').send(finish).expect(200)
+ expect(completed.body).toMatchObject({connected:true,lastExportAt:null,spreadsheetId:'workbook_1'})
+ expect(completed.text).not.toContain('refresh-private-token')
+ expect(f.files.get('workbook_1')?.rows).toHaveLength(1)
+ await native.post('/api/sheets/native/finish').set('X-Test-Account','owner').send(finish).expect(200)
+ expect(f.calls.filter(call=>call.url==='https://oauth2.googleapis.com/token')).toHaveLength(1)
+ f.advance(600_000)
+ await native.post('/api/sheets/native/finish').set('X-Test-Account','owner').send(finish).expect(401)
 })
 
 
