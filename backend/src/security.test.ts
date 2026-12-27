@@ -31,6 +31,15 @@ test.each(['/api/auth/code','/api/auth/verify','/api/auth/sign-out','/api/assist
 test('OAuth callback is the explicit redirect exception and still rejects missing state-bound cookies',async()=>{
  await request(createApp()).get('/api/sheets/callback?code=malicious&state=wrong').set('Sec-Fetch-Site','cross-site').expect(303).expect('Location','/profile?sheets=expired')
 })
+test('native Sheets browser handoff allows cross-site navigation and protects its form POST',async()=>{
+ const app=createApp(readConfig({}))
+ await request(app).get('/api/sheets/native/browser').set('Sec-Fetch-Site','cross-site').expect(200).expect(/Connect FinTrk to Google Sheets/)
+ await request(app).post('/api/sheets/native/browser').set('Sec-Fetch-Site','cross-site').type('form').send({ticket:'invalid'}).expect(403)
+ await request(app).post('/api/sheets/native/browser').set('Host','fintrk.example').set('Origin','https://fintrk.example')
+  .set('X-Forwarded-Proto','https').type('form').send({ticket:'invalid'}).expect(403)
+ await request(createApp(readConfig({TRUST_PROXY:'1'}))).post('/api/sheets/native/browser').set('Host','fintrk.example')
+  .set('Origin','https://fintrk.example').set('X-Forwarded-Proto','https').type('form').send({ticket:'invalid'}).expect(400)
+})
 test('email OTP throttling runs before the provider, sends Retry-After, and recovers after the window',async()=>{
  let now=1000;const limits=new RequestLimits(()=>now),send=vi.fn().mockResolvedValue(undefined),verify=vi.fn().mockResolvedValue({id:crypto.randomUUID(),email:'person@example.test'})
  const db=openDatabase(':memory:'),app=express();app.use('/api/auth',createAuthRouter({sendCode:send,verify} as unknown as Authentication,db,limits))

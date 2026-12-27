@@ -26,10 +26,17 @@ export const securityHeaders:RequestHandler=(req,res,next)=>{
  if(req.path==='/api'||req.path.startsWith('/api/'))res.set('Cache-Control','no-store')
  next()
 }
-export const sameOriginAPI:RequestHandler=(req,res,next)=>{
- // OAuth's state/PKCE-bound GET is the only external redirect callback.
- if(req.method==='GET'&&req.path==='/sheets/callback'){next();return}
- const origin=req.get('Origin')
- if(req.get('Sec-Fetch-Site')==='cross-site'||(origin&&origin!==`${req.protocol}://${req.get('host')}`)){res.status(403).json({error:'Use FinTrk API actions from the same site.'});return}
- next()
+export const sameOriginAPI: RequestHandler = (req, res, next) => {
+  // Google redirects the browser to the state-bound callback.
+  if (req.method === 'GET' && req.path === '/sheets/callback') { next(); return }
+  // Native mobile app opens this browser handoff URL directly (often cross-site).
+  if (req.method === 'GET' && req.path === '/sheets/native/browser') { next(); return }
+
+  const origin = req.get('Origin')
+  const expectedOrigin = `${req.protocol}://${req.get('host')}`
+  if (req.get('Sec-Fetch-Site') === 'cross-site' || (origin && origin !== expectedOrigin)) {
+    res.status(403).json({ error: 'Use FinTrk API actions from the same site.' })
+    return
+  }
+  next()
 }
