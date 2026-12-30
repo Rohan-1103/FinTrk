@@ -32,6 +32,16 @@ const contextAssistantSchema=correctionAssistantSchema.extend({followUp:contextu
 const previousAssistantSchema=advancedInterpretationSchema.extend({planning:planningIntentSchema.nullable(),query:financialQuerySchema.nullable(),correction:correctionIntentSchema.nullable(),followUp:contextualChangeSchema.nullable()}).strict()
 export const modelAssistantSchema=previousAssistantSchema.extend({recurring:recurringIntentSchema.nullable()}).strict()
 export const assistantOutputSchema = z.union([modelAssistantSchema,previousAssistantSchema, advancedInterpretationSchema.extend({query:financialQuerySchema.nullable(),correction:correctionIntentSchema.nullable(),followUp:contextualChangeSchema.nullable()}).strict(), contextAssistantSchema, correctionAssistantSchema, queryAssistantSchema, modelInterpretationSchema])
+export function normalizeGroqLogging(output: unknown, text: string, now: Date): InterpretationResponse | null {
+  const logging = loggingOutputSchema.safeParse(output)
+  if (logging.success) return normalizeInterpretation(logging.data, text, 'voice', now, 'groq')
+  const parsed = assistantOutputSchema.parse(output)
+  for (const key of ['query', 'correction', 'followUp', 'planning', 'recurring'] as const) {
+    if ((parsed as Record<string, unknown>)[key]) return null
+  }
+  const { transactions, clarification } = parsed
+  return normalizeInterpretation({ transactions, clarification }, text, 'voice', now, 'groq')
+}
 export type ModelInterpretation = z.infer<typeof modelInterpretationSchema>
 export type InterpretText = (text: string, now: Date, signal: AbortSignal, context?: object) => Promise<unknown>
 export const parserNotice = 'Limited deterministic parser: Supported exact Indian numeric/word amounts and explicit English/regional transaction patterns. Unknown wording needs clarification or the configured language provider. Review every proposal; nothing is saved automatically.'

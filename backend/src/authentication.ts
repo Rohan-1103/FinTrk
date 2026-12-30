@@ -114,7 +114,7 @@ export function createAuthentication(config: ServerConfig,database: Repository,p
         if (!database.forAccount) throw new AuthFailure(503,'Account storage is unavailable.')
         res.locals.account = authenticated.user
         res.locals.accountOwner = accountOwner(authenticated.user.id)
-        res.locals.repository = database.forAccount(authenticated.user.id,authenticated.tokens.access_token)
+        res.locals.repository = database.forAccount(authenticated.user.id,authenticated.tokens.access_token,authenticated.sessionId)
       }
       const expected=req.get('X-FinTrk-Account')
       if(expected && expected!==authenticated?.user.id)throw new AuthFailure(401,'The account changed. Sign in to the original account before retrying.')

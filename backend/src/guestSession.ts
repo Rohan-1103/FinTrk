@@ -29,6 +29,9 @@ export function createGuestRouter(database: Repository, audio=false) {
     let token = cookies.find(value => value.startsWith(`${cookieName}=`))?.slice(cookieName.length+1)
     let guest = token && /^[a-f0-9]{64}$/.test(token) ? createHash('sha256').update(token).digest('hex') : ''
     if (!guest || !(await database.hasGuest(guest))) {
+      if (req.get('X-FinTrk-Existing-Guest') === '1') {
+        res.status(401).json({ error: 'Reconnect the original guest session before continuing.' }); return
+      }
       token = randomBytes(32).toString('hex')
       guest = createHash('sha256').update(token).digest('hex')
       await database.createGuest(guest)

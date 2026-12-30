@@ -22,6 +22,10 @@ const environmentSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: optionalText,
   ASSISTANT_CONTEXT_TTL_SECONDS: z.coerce.number().int().min(30).max(1800).default(300),
   GROQ_TRANSCRIPTION_MODEL: z.string().trim().min(1).default('whisper-large-v3-turbo'),
+  INDIC_STT_BASE_URL: optionalText,
+  INDIC_STT_SERVICE_TOKEN: optionalText,
+  INDIC_STT_ENABLED: z.enum(['0', '1']).default('0'),
+  LOCKED_VOICE_ENABLED: z.enum(['0', '1']).default('0'),
   GROQ_INTERPRETATION_MODEL: z.string().trim().min(1).default('qwen/qwen3.8-27b'),
   GROQ_INTERPRETATION_FALLBACK_MODEL: z.enum(['openai/gpt-oss-20b','openai/gpt-oss-120b','none']).default('openai/gpt-oss-20b'),
   GROQ_TRANSCRIPTION_FALLBACK_MODEL: z.enum(['whisper-large-v3','none']).default('whisper-large-v3'),
@@ -35,6 +39,15 @@ const environmentSchema = z.object({
     z.string().trim().min(1).optional(),
   ),
 }).superRefine((config, context) => {
+  if (config.INDIC_STT_ENABLED === '1' || config.INDIC_STT_BASE_URL || config.INDIC_STT_SERVICE_TOKEN) {
+    try {
+      const url = new URL(config.INDIC_STT_BASE_URL ?? '')
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error()
+      if (!config.INDIC_STT_SERVICE_TOKEN || config.INDIC_STT_SERVICE_TOKEN.length < 32) throw new Error()
+    } catch {
+      context.addIssue({ code: 'custom', path: ['INDIC_STT_BASE_URL'], message: 'Set a private speech service origin and a service token of at least 32 characters.' })
+    }
+  }
   const values = [config.SUPABASE_URL, config.SUPABASE_ANON_KEY, config.SUPABASE_JWT_SECRET]
   if (!values.some(Boolean)) {
     if (config.SUPABASE_SERVICE_ROLE_KEY) context.addIssue({ code: 'custom', message: 'Account management requires complete Supabase cloud configuration.' })

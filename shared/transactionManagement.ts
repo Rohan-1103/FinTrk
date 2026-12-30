@@ -1,5 +1,6 @@
 import type {Transaction} from './index.ts'
 import {reportingDate, validateRange} from './financialCalculations.ts'
+import {instantReportingDate, legacyLedger} from './ledger.ts'
 
 export const recoveryMilliseconds = 30 * 24 * 60 * 60 * 1000
 export function recoverable(transaction: Transaction, now = Date.now()) {
@@ -38,7 +39,7 @@ export function historyPage(records: readonly Transaction[], filters: HistoryFil
 }
 
 // Validate the entire owner-scoped prospective state within the repository's write transaction.
-export function validateRefunds(records: readonly Transaction[]) {
+export function validateRefunds(records: readonly Transaction[], zone = legacyLedger.reportingTimeZone as string) {
   const totals = new Map<string,bigint>()
   const active = new Map(records.filter(item=>!item.deletedAt).map(item=>[item.id,item]))
   for (const item of records) {
@@ -46,7 +47,7 @@ export function validateRefunds(records: readonly Transaction[]) {
     const original = active.get(item.refundOf)
     if (!original || original.refundOf || original.type !== 'expense' || item.type !== 'expense' || original.id === item.id) throw new Error('Refunds must link to an active original expense belonging to this user.')
     if (original.category !== item.category) throw new Error('Refund category must match the original expense.')
-    if (reportingDate(item.dateTime) < reportingDate(original.dateTime)) throw new Error('A refund cannot precede its original expense reporting date.')
+    if (instantReportingDate(item.dateTime, zone) < instantReportingDate(original.dateTime, zone)) throw new Error('A refund cannot precede its original expense reporting date.')
     const total = (totals.get(original.id) || 0n) + BigInt(item.amountPaise)
     if (total > BigInt(original.amountPaise)) throw new Error('Cumulative refunds cannot exceed the original expense.')
     totals.set(original.id,total)

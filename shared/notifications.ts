@@ -7,6 +7,8 @@ import {calculateFinancials,filterTransactions,getReportingRange,reportingDate} 
 
 export const alertTypes=['budget_threshold','budget_exceeded','recurring_upcoming','recurring_pending','goal_deadline','goal_completed','weekly_summary','monthly_summary','daily_logging'] as const
 export type AlertType=typeof alertTypes[number]
+export const notificationActionSchema=z.enum(['read','unread','dismiss','claim','claimAndroid'])
+export type NotificationAction=z.infer<typeof notificationActionSchema>
 export const notificationPreferencesSchema=z.object({enabled:z.object({budget_threshold:z.boolean(),budget_exceeded:z.boolean(),recurring_upcoming:z.boolean(),recurring_pending:z.boolean(),goal_deadline:z.boolean(),goal_completed:z.boolean(),weekly_summary:z.boolean(),monthly_summary:z.boolean(),daily_logging:z.boolean()}).strict(),budgetThresholds:z.array(z.number().int().min(1).max(99)).min(1).max(10).transform(values=>[...new Set(values)].sort((a,b)=>a-b)),upcomingDays:z.number().int().min(1).max(30),goalDeadlineDays:z.number().int().min(0).max(90),dailyTime:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),browserDelivery:z.boolean()}).strict()
 export type NotificationPreferences=z.infer<typeof notificationPreferencesSchema>
 export const defaultNotificationPreferences:NotificationPreferences={enabled:{budget_threshold:true,budget_exceeded:true,recurring_upcoming:true,recurring_pending:true,goal_deadline:true,goal_completed:true,weekly_summary:true,monthly_summary:true,daily_logging:false},budgetThresholds:[80,90],upcomingDays:3,goalDeadlineDays:7,dailyTime:'20:00',browserDelivery:false}

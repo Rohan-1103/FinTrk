@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs'
 import { randomUUID,createHash,createHmac,randomBytes } from 'node:crypto'
 import { beforeAll, afterAll, expect, test } from 'vitest'
 import request from 'supertest'
-import { openCloudDatabase } from './cloudDatabase.ts'
+import { accountOwner, openCloudDatabase } from './cloudDatabase.ts'
 import { readConfig } from './config.ts'
 import { createApp } from './app.ts'
 import { DatabaseConflict,DatabaseNotFound } from './database.ts'
-import { DatabaseInvalid,DatabaseUnavailable } from './repository.ts'
+import { DatabaseInvalid,DatabaseSessionChanged,DatabaseUnavailable } from './repository.ts'
 import { AuthFailure,type AuthProvider } from './authentication.ts'
 import {calculateCurrentBudget,defaultBudgetConfig} from '@fintrk/transactions/budgetCalculations'
 import {planningProgress} from '@fintrk/transactions/planning'
@@ -72,6 +72,10 @@ beforeAll(async () => {
   stagedBefore=await withStagedAccount(async tx=>(await tx.query<{result:unknown[]}>(
     "select public.fintrk_execute('list') as result")).rows[0].result)
   await pg.exec(readFileSync(new URL('../migrations/016_ledger_settings.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/017_manual_ledger_transactions.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/018_transaction_actions.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/019_native_offline.sql',import.meta.url),'utf8'))
+  await pg.exec(readFileSync(new URL('../migrations/020_android_alert_delivery.sql',import.meta.url),'utf8'))
   legacyUsageAfterMigration=(await pg.query<{state:typeof legacyUsageAfterMigration}>('select state from fintrk.ai_usage')).rows[0].state
 },30_000)
 afterAll(async () => { await pg.close() })
@@ -81,13 +85,26 @@ afterAll(async () => { await pg.close() })
 // acceptance of the configured HS256 key needs the separate live procedure.
 const transport: typeof fetch = async (_url,options) => {
   const path=String(_url)
-  if(path.endsWith('/fintrk_configure_ledger')) {
+  if(path.endsWith('/fintrk_configure_ledger') || path.endsWith('/fintrk_manual_ledger_transactions') ||
+    path.endsWith('/fintrk_native_transaction_actions') || path.endsWith('/fintrk_native_offline')) {
     expect(new Headers(options?.headers).get('apikey')).toBe('sb_secret_auth_test_fixture')
     const input=JSON.parse(String(options?.body))
     try {
       const result=await pg.transaction(async tx=>{
         await tx.exec('set local role service_role')
         await tx.query("select set_config('request.jwt.claims','{\"role\":\"service_role\"}',true)")
+        if(path.endsWith('/fintrk_manual_ledger_transactions')) {
+          return (await tx.query<{result:unknown}>('select public.fintrk_manual_ledger_transactions($1,$2,$3) as result',
+            [input.p_user,input.p_session,input.p_change === null ? null : JSON.stringify(input.p_change)])).rows[0].result
+        }
+        if(path.endsWith('/fintrk_native_transaction_actions')) {
+          return (await tx.query<{result:unknown}>('select public.fintrk_native_transaction_actions($1,$2,$3) as result',
+            [input.p_user,input.p_session,input.p_input === null ? null : JSON.stringify(input.p_input)])).rows[0].result
+        }
+        if(path.endsWith('/fintrk_native_offline')) {
+          return (await tx.query<{result:unknown}>('select public.fintrk_native_offline($1,$2,$3) as result',
+            [input.p_user,input.p_session,JSON.stringify(input.p_input)])).rows[0].result
+        }
         return (await tx.query<{result:unknown}>('select public.fintrk_configure_ledger($1,$2,$3,$4) as result',
           [input.p_user,input.p_currency,input.p_digits,input.p_time_zone])).rows[0].result
       })
@@ -104,8 +121,8 @@ const transport: typeof fetch = async (_url,options) => {
     const result = await pg.transaction(async tx => {
       await tx.exec('set local role authenticated')
       await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)])
-      const functions=['fintrk_get_ledger','fintrk_profile','fintrk_recurring_review','fintrk_offline',
-        'fintrk_confirm_mutation','fintrk_sheets','fintrk_notifications','fintrk_recurring','fintrk_plan','fintrk_budget']
+      const functions=['fintrk_get_ledger','fintrk_profile','fintrk_recurring_review','fintrk_offline','fintrk_transaction_actions',
+        'fintrk_confirm_mutation','fintrk_sheets','fintrk_notifications','fintrk_claim_android_alert','fintrk_recurring','fintrk_plan','fintrk_budget']
       const rpc=functions.find(name=>path.endsWith('/'+name))??'fintrk_execute'
       return (await tx.query<{ result: unknown }>(`select public.${rpc}($1,$2::jsonb) as result`,
         [payload.p_operation,JSON.stringify(payload.p_payload)])).rows[0].result
@@ -116,8 +133,8 @@ const transport: typeof fetch = async (_url,options) => {
   }
 }
 const repository = openCloudDatabase(config,transport)
-function withStagedAccount<T>(operation:(tx:import('@electric-sql/pglite').Transaction)=>Promise<T>) {
-  return pg.transaction(async tx=>{
+function withStagedAccount<T>(operation:(tx:import('@electric-sql/pglite').Transaction)=>Promise<T>, database = pg) {
+  return database.transaction(async tx=>{
     await tx.exec('set local role authenticated')
     await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({
       role:'authenticated',sub:stagedUser.id,session_id:stagedUser.session,
@@ -125,6 +142,137 @@ function withStagedAccount<T>(operation:(tx:import('@electric-sql/pglite').Trans
     return operation(tx)
   })
 }
+
+test('a staging database snapshot restores account ledger rows and balances', async () => {
+  const readLedger = (database: PGlite) => withStagedAccount(async tx => {
+    const { rows } = await tx.query<{ result: Array<{ id: string; type: string; amountPaise: number }> }>(
+      "select public.fintrk_execute('list') as result",
+    )
+    return rows[0].result.sort((a, b) => a.id.localeCompare(b.id))
+  }, database)
+  const balance = (ledger: Awaited<ReturnType<typeof readLedger>>) => ledger.reduce(
+    (total, row) => total + (row.type === 'income' ? row.amountPaise : -row.amountPaise), 0,
+  )
+  const before = await readLedger(pg)
+  expect(before).toHaveLength(stagedRecords.length)
+
+  const backup = await pg.dumpDataDir()
+  const restored = await PGlite.create({ loadDataDir: backup })
+  try {
+    const after = await readLedger(restored)
+    expect(after).toEqual(before)
+    expect(balance(after)).toBe(balance(before))
+  } finally {
+    await restored.close()
+  }
+}, 30_000)
+
+test('Android manual transactions use the existing owner and receipt tables without opening legacy access', async () => {
+  const first = randomUUID(), second = randomUUID(), session = randomUUID(), secondSession = randomUUID()
+  await pg.query('insert into auth.users(id,email) values ($1,$2),($3,$4)',
+    [first,'sql-manual-first@example.test',second,'sql-manual-second@example.test'])
+  await pg.query('insert into auth.sessions(id,user_id) values ($1,$2),($3,$4)',[session,first,secondSession,second])
+  const nativeConfig = {...config, SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_auth_test_fixture'}
+  const firstOwner = accountOwner(first), secondOwner = accountOwner(second)
+  const a = openCloudDatabase(nativeConfig,transport,{userId:first,sessionId:session,accessToken:'unused-by-service-rpc'})
+  const b = openCloudDatabase(nativeConfig,transport,{userId:second,sessionId:secondSession,accessToken:'unused-by-service-rpc'})
+  const amount = { ...migrationRecord, id: randomUUID(), amountPaise: 105, description: 'JPY expense', source: 'manual' as const,
+    timePrecision: 'day' as const, merchant: 'Market', tags: ['weekly'] }
+  await expect(a.manualLedgerTransactions!(firstOwner)).rejects.toBeInstanceOf(DatabaseConflict)
+  await a.configureLedgerSettings!(firstOwner,ledgerSetup({currency:'JPY',reportingTimeZone:'America/New_York'}))
+  await b.configureLedgerSettings!(secondOwner,ledgerSetup({currency:'KWD',reportingTimeZone:'Asia/Kolkata'}))
+  await expect(a.manualLedgerTransactions!(firstOwner,{create:amount})).resolves.toEqual([amount])
+  await expect(a.manualLedgerTransactions!(firstOwner,{create:amount})).resolves.toEqual([amount])
+  await expect(a.manualLedgerTransactions!(firstOwner,{create:{...amount, amountPaise:106}})).rejects.toBeInstanceOf(DatabaseConflict)
+  await expect(b.manualLedgerTransactions!(secondOwner)).resolves.toEqual([])
+  await expect(b.manualLedgerTransactions!(secondOwner,{id:amount.id,patch:{description:'Wrong owner'}})).rejects.toBeInstanceOf(DatabaseNotFound)
+  await expect(a.manualLedgerTransactions!(secondOwner)).rejects.toBeInstanceOf(DatabaseUnavailable)
+  const edited = await a.manualLedgerTransactions!(firstOwner,{id:amount.id,patch:{merchant:'',timePrecision:null}})
+  expect(edited).toEqual([{...amount,merchant:'',timePrecision:undefined}])
+  await expect(pg.transaction(async tx=>{
+    await tx.exec('set local role authenticated')
+    await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({
+      role:'authenticated',sub:first,session_id:session,
+    })])
+    return tx.query('select public.fintrk_manual_ledger_transactions($1,$2)',[first,session])
+  })).rejects.toMatchObject({code:'42501'})
+  await expect(pg.transaction(async tx=>{
+    await tx.exec('set local role authenticated')
+    await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({
+      role:'authenticated',sub:first,session_id:session,
+    })])
+    return tx.query("select public.fintrk_execute('list')")
+  })).rejects.toMatchObject({code:'PT412'})
+  await pg.query('delete from auth.sessions where id=$1',[session])
+  await expect(a.manualLedgerTransactions!(firstOwner)).rejects.toBeInstanceOf(DatabaseSessionChanged)
+  await pg.query('delete from auth.users where id=$1',[first])
+  expect((await pg.query('select id from fintrk.transactions where guest_id=$1',[firstOwner])).rows).toEqual([])
+})
+
+test('Android transaction management checks the ledger calendar and atomically replays reviewed cloud actions', async () => {
+  const user = randomUUID(), session = randomUUID(), owner = accountOwner(user)
+  await pg.query('insert into auth.users(id,email) values ($1,$2)',[user,'sql-actions@example.test'])
+  await pg.query('insert into auth.sessions(id,user_id) values ($1,$2)',[session,user])
+  const scoped = openCloudDatabase({...config,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_auth_test_fixture'},transport,{
+    userId:user,sessionId:session,accessToken:'unused-by-service-rpc',
+  })
+  const ledger = { reportingTimeZone:'America/Los_Angeles', nativeAccount:true }
+  await scoped.configureLedgerSettings!(owner,ledgerSetup({currency:'USD',reportingTimeZone:ledger.reportingTimeZone}))
+  const {source: _source, ...draft} = {...migrationRecord, dateTime:'2026-12-21T08:30:00Z'}
+  const components = [{...draft,id:randomUUID(),amountPaise:600},{...draft,id:randomUUID(),amountPaise:400,paymentMethod:'UPI' as const}]
+  const split = { kind:'split' as const, requestId:randomUUID(), total:1000, components }
+  const state = await scoped.manageTransactions(owner,split,ledger)
+  expect(state.active.map(record=>record.splitGroupId)).toEqual([split.requestId,split.requestId])
+  expect(await scoped.manageTransactions(owner,split,ledger)).toEqual(state)
+  const refund = (dateTime: string, amountPaise: number) => ({
+    kind:'refund' as const, requestId:randomUUID(), expected:state.active[0],
+    record:{...draft,id:randomUUID(),amountPaise,dateTime},
+  })
+  await expect(scoped.manageTransactions(owner,refund('2026-12-21T07:30:00Z',100),ledger)).rejects.toBeInstanceOf(DatabaseConflict)
+  const results = await Promise.allSettled([100,550].map(amount=>scoped.manageTransactions(owner,refund('2026-12-21T09:30:00Z',amount),ledger)))
+  expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1)
+  const active = (await scoped.manageTransactions(owner,undefined,ledger)).active
+  const linked = active.filter(record=>record.refundOf===active[0].id)
+  const deletion = { kind:'delete' as const, requestId:randomUUID(), expected:active[0], refunds:linked }
+  await expect(scoped.manageTransactions(owner,{...deletion,refunds:[]},ledger)).rejects.toBeInstanceOf(DatabaseConflict)
+  const removed = await scoped.manageTransactions(owner,deletion,ledger)
+  expect(removed.active).toEqual([active[1]])
+  expect(await scoped.manageTransactions(owner,deletion,ledger)).toEqual(removed)
+  const restore = (expected: typeof active[number]) => ({ kind:'restore' as const, requestId:randomUUID(), expected })
+  await expect(scoped.manageTransactions(owner,restore(removed.deleted[1]),ledger)).rejects.toBeInstanceOf(DatabaseConflict)
+  await scoped.manageTransactions(owner,restore(removed.deleted[0]),ledger)
+  expect((await scoped.manageTransactions(owner,restore(removed.deleted[1]),ledger)).active).toEqual(active)
+  const guest = randomBytes(32).toString('hex')
+  await repository.createGuest(guest)
+  const other = await repository.manageTransactions(guest,split)
+  expect(other.active.map(record=>record.id)).toEqual(components.map(record=>record.id))
+  expect((await scoped.manageTransactions(owner,undefined,ledger)).active).toEqual(active)
+})
+
+test('Android offline receipts for non-legacy ledgers isolate owners and require a fresh destructive review', async () => {
+  const user = randomUUID(), session = randomUUID(), owner = accountOwner(user)
+  await pg.query('insert into auth.users(id,email) values ($1,$2)',[user,'sql-android-offline@example.test'])
+  await pg.query('insert into auth.sessions(id,user_id) values ($1,$2)',[session,user])
+  const scoped = openCloudDatabase({...config,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_auth_test_fixture'},transport,{
+    userId:user,sessionId:session,accessToken:'unused-by-service-rpc',
+  })
+  const ledger = { reportingTimeZone:'America/New_York', nativeAccount:true }
+  await scoped.configureLedgerSettings!(owner,ledgerSetup({currency:'JPY',reportingTimeZone:ledger.reportingTimeZone}))
+  const transaction = {...migrationRecord,id:randomUUID(),amountPaise:300,source:'manual' as const}
+  const create = { kind:'create' as const, operationId:randomUUID(), transaction }
+  await scoped.syncOperation(owner,create,ledger)
+  const edit = { kind:'update' as const, operationId:randomUUID(), id:transaction.id, patch:{amountPaise:400} }
+  const [latest] = await scoped.syncOperation(owner,edit,ledger)
+  expect((await scoped.syncOperation(owner,create,ledger))[0]).toEqual(latest)
+  await expect(scoped.syncOperation(accountOwner(randomUUID()),edit,ledger)).rejects.toBeInstanceOf(DatabaseUnavailable)
+  const remove = {kind:'delete' as const, operationId:randomUUID(), id:transaction.id, expected:transaction}
+  await expect(scoped.syncOperation(owner,remove,ledger)).rejects.toBeInstanceOf(DatabaseConflict)
+  const reviewed = {...remove, operationId:randomUUID(), expected:latest}
+  expect(await scoped.syncOperation(owner,reviewed,ledger)).toEqual([])
+  expect(await scoped.syncOperation(owner,reviewed,ledger)).toEqual([])
+  await pg.query('delete from auth.sessions where id=$1',[session])
+  await expect(scoped.syncOperation(owner,reviewed,ledger)).rejects.toBeInstanceOf(DatabaseSessionChanged)
+})
 
 test('the ledger migration preserves existing IDs, timestamps and INR totals, including an existing empty account',async()=>{
   const after=await withStagedAccount(async tx=>(await tx.query<{result:typeof stagedRecords}>(
@@ -416,12 +564,16 @@ test('optional email authentication validates sessions, keeps guest access, isol
   const fixture = await accountFixture(),{ first,second,users,login } = fixture
   const guest = transaction({ description: 'Separate guest record' })
   await first.post('/api/transactions').send(guest).expect(201)
+  await first.get('/api/auth/guest-transfer-preview').expect(401)
   const verified = await login(first)
   expect(verified.body).toEqual({ user: users[0] })
   expect(verified.headers['set-cookie'][0]).toContain('HttpOnly')
   expect(verified.headers['set-cookie'][0]).not.toContain('access_token')
   const status = await first.get('/api/auth/session').expect(200)
   expect(status.body).toEqual({ enabled: true,user: users[0],canMigrateGuest: true })
+  await first.get('/api/auth/guest-transfer-preview').set('X-FinTrk-Account',users[1].id).expect(401)
+  expect((await first.get('/api/auth/guest-transfer-preview').set('X-FinTrk-Account',users[0].id).expect(200)).body)
+    .toEqual({ activeTransactions: 1 })
   expect((await first.get('/api/transactions')).body).toEqual([])
   const accountRecord = transaction({ description: 'Private account transaction' })
   await first.post('/api/transactions').send(accountRecord).expect(201)
@@ -810,7 +962,9 @@ test('SPEC 29 cloud evaluation and delivery claims are atomic, persisted and iso
  await scoped.changeNotification(owner,key,'unread')
  // Use the real clock for the SQL freshness check (not the historical evaluation fixture).
  await pg.query("update fintrk.notifications set data=jsonb_set(data,'{createdAt}',to_jsonb(to_char(now() at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))) where guest_id=$1",[owner])
- const claims=await Promise.all([scoped.changeNotification(owner,key,'claim'),scoped.changeNotification(owner,key,'claim')]);expect(claims.filter(value=>value.claimed)).toHaveLength(1)
+ const claims=await Promise.all([scoped.changeNotification(owner,key,'claim'),scoped.changeNotification(owner,key,'claimAndroid')]);expect(claims.filter(value=>value.claimed)).toHaveLength(1)
+ expect((await scoped.changeNotification(owner,key,'claimAndroid')).claimed).toBe(false)
+ await expect(scoped.changeNotification(guestB,key,'claimAndroid')).rejects.toBeInstanceOf(DatabaseNotFound)
  await scoped.resetGuest(owner);expect(await scoped.notificationState(owner)).toEqual({preferences:defaultNotificationPreferences,items:[]})
 })
 
@@ -963,6 +1117,7 @@ test('cloud recurring backfill atomically excludes its source, enforces reviewed
  expect((await second.get('/api/transactions')).body).toEqual([])
 })
 
+// Give the 501-record volume check room to finish in local PostgreSQL WebAssembly.
 test('cloud backfill commits more than one transaction-service batch without truncating history',async()=>{
  const {first,login}=await accountFixture();await login(first)
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()),start=new Date(Date.parse(today+'T00:00Z')-500*86400000).toISOString().slice(0,10)
@@ -973,7 +1128,7 @@ test('cloud backfill commits more than one transaction-service batch without tru
  await first.post('/api/recurring/change').send(change).expect(200)
  const records=(await first.get('/api/transactions').expect(200)).body
  expect(records).toHaveLength(501);expect(new Set(records.map((record:{id:string})=>record.id)).size).toBe(501)
-},30000)
+},60_000)
 
 
 test('SPEC 36 every financial mutation/export rejects a different authenticated account header',async()=>{

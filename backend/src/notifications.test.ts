@@ -120,6 +120,21 @@ test('HTTP notification routes validate settings, scope cookies, handle states a
  await a.post('/api/notifications/preferences').send({expected:defaultNotificationPreferences,preferences:{}}).expect(400)
 })
 
+test('Android claims share a receipt across devices without enabling browser delivery',async()=>{
+ const db=database(),app=createApp(readConfig({}),undefined,undefined,()=>now,db),owner=request.agent(app),other=request.agent(app)
+ const prefs=structuredClone(defaultNotificationPreferences)
+ prefs.enabled.daily_logging=true;prefs.dailyTime='00:00'
+ const saved=(await owner.post('/api/notifications/preferences').send({expected:defaultNotificationPreferences,preferences:prefs}).expect(200)).body
+ const key=saved.items[0].key
+ expect((await owner.post('/api/notifications/state').send({key,action:'claim'})).body.claimed).toBe(false)
+ const claims=await Promise.all([1,2].map(()=>owner.post('/api/notifications/state').send({key,action:'claimAndroid'}).expect(200)))
+ expect(claims.filter(response=>response.body.claimed)).toHaveLength(1)
+ expect(claims[0].body.state.preferences.browserDelivery).toBe(false)
+ await other.post('/api/notifications/state').send({key,action:'claimAndroid'}).expect(404)
+ await owner.post('/api/notifications/preferences').send({expected:prefs,preferences:{...prefs,browserDelivery:true}}).expect(200)
+ expect((await owner.post('/api/notifications/state').send({key,action:'claim'})).body.claimed).toBe(false)
+})
+
 
 test('new budget periods and reminder dates get new keys without generating an unlimited historical backlog',()=>{
  const b=budget({budget:{repeat:true,rollover:false,activeUntil:null,archivedOn:null}}),value=source({records:[expense(),expense(80000,{dateTime:'2027-01-01T12:00:00Z'})],goals:{goals:[b],contributions:[]}})

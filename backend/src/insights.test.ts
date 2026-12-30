@@ -1,11 +1,17 @@
 import {expect,test} from 'vitest'
+import {readFileSync} from 'node:fs'
+import request from 'supertest'
 import {calculateInsights,insightsRange,previousInsightsRange,insightChange,insightTransactions,alignInsightSeries} from '@fintrk/transactions/insights'
-import {type Transaction,type Goal} from '@fintrk/transactions'
+import {transactionSchema,type Transaction,type Goal} from '@fintrk/transactions'
 import {defaultBudgetConfig} from '@fintrk/transactions/budgetCalculations'
-const now=new Date('2026-12-09T10:00:00Z'),range={start:'2026-12-01',end:'2026-12-03'}
+import {createApp} from './app.ts'
+import {openDatabase} from './database.ts'
+import {readConfig} from './config.ts'
+const fixture=JSON.parse(readFileSync(new URL('../../shared/fixtures/insights.json',import.meta.url),'utf8'))
+const now=new Date(fixture.now),range=fixture.range as {start:string;end:string}
 const record=(amountPaise:number,date='2026-12-01',patch:Partial<Transaction>={}):Transaction=>({id:crypto.randomUUID(),type:'expense',amountPaise,description:'Purchase',category:'Groceries',paymentMethod:'UPI',dateTime:`${date}T12:00:00.000Z`,source:'manual',...patch})
-const original=record(10000,'2026-12-01',{merchant:'Corner Store'}),food=record(30000,'2026-12-02',{merchant:'Cafe',category:'Food & Drink',paymentMethod:'Cash'}),refund=record(5000,'2026-12-03',{refundOf:original.id,paymentMethod:'Cash'})
-const records=[record(1000000,'2026-12-01',{type:'income',category:'Salary'}),original,food,refund,record(999999,'2026-12-02',{deletedAt:now.toISOString()}),record(500000,'2026-11-30',{type:'income',category:'Salary'}),record(20000,'2026-11-30',{category:'Transport'})]
+const records=transactionSchema.array().parse(fixture.records)
+const [,original,food,refund]=records
 
 test('dense date buckets preserve exact weekday, monthly and refund totals without mutating input',()=>{
  const dense=Array.from({length:2000},()=>record(101))
@@ -70,6 +76,16 @@ test('empty ranges, zero baselines, negative refund baselines and rate changes a
  expect(refunds.kpis.expenses).toBe(-5000);expect(refunds.highest).toEqual([]);expect(refunds.largestCategory).toBeNull();expect(refunds.highestDay).toBeNull()
 })
 
+test('the Android parity fixture preserves signed cross-period refunds and contributor scope',()=>{
+ const cross=transactionSchema.array().parse(fixture.crossPeriod)
+ const report=calculateInsights([...records,...cross],[],'custom',range,now,true)
+ expect(report.current.kpis).toMatchObject({income:1000000,expenses:27000,savings:973000,count:5})
+ expect(report.current.categories.at(-1)).toEqual({label:'Shopping',amountPaise:-8000})
+ expect(report.previous?.kpis.expenses).toBe(29000)
+ expect(insightTransactions(report,{kind:'category',value:'Shopping'}).records).toEqual([cross[1]])
+ expect(insightTransactions(report,{kind:'category',value:'Shopping',previous:true}).records).toEqual([cross[0]])
+})
+
 test('month portions and averages never pull in records outside a custom range',()=>{
  const selected={start:'2026-11-30',end:'2026-12-01'},result=calculateInsights(records,[],'custom',selected,now).current
  expect(result.savings).toEqual([{label:'2026-11',amountPaise:480000},{label:'2026-12',amountPaise:990000}])
@@ -123,4 +139,29 @@ test('invalid and excessive ranges and unsafe totals fail instead of producing m
  expect(()=>calculateInsights([],[],'custom',{start:'2000-01-01',end:'2026-12-01'},now)).toThrow('ten years')
  expect(()=>calculateInsights([record(Number.MAX_SAFE_INTEGER),record(1)],[],'custom',range,now)).toThrow('supported amount')
  expect(()=>insightChange(Number.MAX_SAFE_INTEGER,-1)).toThrow('supported amount')
+})
+
+test('the mobile budget response uses overlapping periods and returns only the owner’s contributing records',async()=>{
+ const db=openDatabase(':memory:',()=>now.getTime())
+ try{
+  const app=createApp(readConfig({}),undefined,undefined,()=>now,db)
+  const owner=request.agent(app),other=request.agent(app)
+  const path='/api/transactions/insight-budgets'
+  const query={...range,previousStart:'2026-11-28',previousEnd:'2026-11-30'}
+  await owner.post('/api/transactions').send(food).expect(201)
+  await owner.post('/api/transactions').send(original).expect(201)
+  const id=crypto.randomUUID()
+  await owner.post('/api/goals').send({
+   id,name:'Food budget',type:'spending',period:'monthly',startDate:'2026-12-01',endDate:'2026-12-31',
+   targetPaise:100000,category:'Food & Drink',
+  }).expect(201)
+  const summary=await owner.get(path).query(query).expect(200)
+  expect(summary.body).toEqual({
+   current:[{id,label:'Food budget',availablePaise:100000,spentPaise:30000,percentage:30,periodCount:1,transactions:[food.id]}],
+   previous:[],records:[food],
+  })
+  expect((await other.get(path).query(query).expect(200)).body).toEqual({current:[],previous:[],records:[]})
+  await owner.get(path).query({start:'2000-01-01',end:'2026-12-03'}).expect(400)
+  await owner.get(path).query({...query,previousEnd:'2026-11-01'}).expect(400)
+ }finally{db.close()}
 })

@@ -32,6 +32,17 @@ export function alignInsightSeries<T extends {label:string}>(current:readonly T[
 }
 export function spendingWeekday(date:string){return weekdays[(new Date(`${date}T00:00Z`).getUTCDay()+6)%7]}
 const merchantKey=(value:string)=>value.trim().replace(/\s+/g,' ').toLocaleLowerCase('en-IN')
+export function insightBudgetRows(records:readonly Transaction[],goals:readonly Goal[],range:ReportingRange,now:Date){
+ const selected=filterTransactions(records,range)
+ return goals.filter(goal=>goal.type==='spending').flatMap(goal=>{
+  const periods=calculateBudgetHistory(goal,records,now).filter(period=>period.startDate<=range.end&&period.endDate>=range.start)
+  if(!periods.length)return []
+  const eligible=periods.flatMap(period=>selected.filter(item=>item.type==='expense'&&(!period.category||item.category===period.category)&&reportingDate(item.dateTime)>=period.startDate&&reportingDate(item.dateTime)<=period.endDate))
+  const availablePaise=sum(periods.map(period=>period.availablePaise)),spentPaise=sum(eligible.map(expenditurePaise))
+  return [{id:goal.id,label:goal.name,availablePaise,spentPaise,percentage:availablePaise===0?null:spentPaise/availablePaise*100,periodCount:periods.length,transactions:eligible.map(item=>item.id)}]
+ })
+}
+
 function snapshot(records:readonly Transaction[],goals:readonly Goal[],range:ReportingRange,now:Date){
  const selected=filterTransactions(records,range),financial=calculateFinancials(selected,range,now)
  const expense=selected.filter(item=>item.type==='expense'),purchases=expense.filter(item=>!item.refundOf)
@@ -63,13 +74,7 @@ function snapshot(records:readonly Transaction[],goals:readonly Goal[],range:Rep
  for(const item of purchases){if(!item.merchant?.trim())continue;const key=merchantKey(item.merchant),entry=merchants.get(key)??{label:item.merchant.trim().replace(/\s+/g,' '),groups:new Set<string>(),transactions:[]};entry.groups.add(item.splitGroupId??item.id);entry.transactions.push(item.id);merchants.set(key,entry)}
  const merchantRows=[...merchants].map(([key,value])=>({key,label:value.label,count:value.groups.size,transactions:value.transactions})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'en-IN'))
  const highest=[...purchases].sort((a,b)=>b.amountPaise-a.amountPaise||Date.parse(b.dateTime)-Date.parse(a.dateTime)||a.id.localeCompare(b.id)).slice(0,10)
- const budgets=goals.filter(goal=>goal.type==='spending').flatMap(goal=>{
-  const periods=calculateBudgetHistory(goal,records,now).filter(period=>period.startDate<=range.end&&period.endDate>=range.start)
-  if(!periods.length)return []
-  const eligible=periods.flatMap(period=>selected.filter(item=>item.type==='expense'&&(!period.category||item.category===period.category)&&reportingDate(item.dateTime)>=period.startDate&&reportingDate(item.dateTime)<=period.endDate))
-  const availablePaise=sum(periods.map(period=>period.availablePaise)),spentPaise=sum(eligible.map(expenditurePaise))
-  return [{id:goal.id,label:goal.name,availablePaise,spentPaise,percentage:spentPaise/availablePaise*100,periodCount:periods.length,transactions:eligible.map(item=>item.id)}]
- })
+ const budgets=insightBudgetRows(records,goals,range,now)
  const largestCategory=financial.categoryExpenses.find(item=>item.amountPaise>0)??null
  const highestDay=[...daily].filter(item=>item.amountPaise>0).sort((a,b)=>b.amountPaise-a.amountPaise||a.date.localeCompare(b.date))[0]??null
  return {range,records:selected,kpis:{income:financial.totalIncomePaise,expenses:financial.totalExpensesPaise,savings:financial.netSavingsPaise,rate:financial.savingsRate,average:Math.round(financial.totalExpensesPaise/days),count:selected.length},daily,flow,savings,methods,week,merchants:merchantRows,highest,budgets,categories:financial.categoryExpenses.map(item=>({label:item.category,amountPaise:item.amountPaise})),largestCategory,highestDay,days,monthlyGrain}

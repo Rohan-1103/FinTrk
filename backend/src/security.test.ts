@@ -85,11 +85,12 @@ test('credential audit detects signatures and exact configured secrets without r
  const token=[Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url'),Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url'),'synthetic-signature'].join('.')
  expect(credentialKinds(token)).toEqual(['privileged database token'])
 })
+// Scanning generated artifacts and Git history can take longer than ordinary request tests.
 test('repository, reachable text history and available build artifacts contain no detected credentials',async()=>{
  const result=await auditRepository(fileURLToPath(new URL('../..',import.meta.url)))
  expect(result.scannedReachableHistoryBlobs).toBeGreaterThan(0)
  expect(result.findings).toEqual([])
-})
+},60_000)
 test.each(['=HYPERLINK("https://untrusted.example")','+1+1','-1+1','@SUM(1,2)','\u202e=SUM(1,2)','\u2066\ufeff=1','\t=1','\r\n=1'])('CSV neutralizes formula/control prefixes: %j',value=>{
  expect(csvCell(value).startsWith('"\'')).toBe(true)
  expect(csvCell('Ordinary "quoted" text')).toBe('"Ordinary ""quoted"" text"')

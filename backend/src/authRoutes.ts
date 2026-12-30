@@ -29,6 +29,15 @@ export function createAuthRouter(auth: Authentication,database: Repository,limit
     const current = await auth.session(req,res),source = auth.enabled ? auth.guest(req) : null
     res.json({ enabled: auth.enabled,user: current?.user ?? null,canMigrateGuest: Boolean(current && source && await database.hasGuest(source)) })
   })
+  router.get('/guest-transfer-preview', async (req,res) => {
+    const current = await auth.session(req,res)
+    if (!current) throw new AuthFailure(401,'Sign in before reviewing a guest transfer.')
+    const source = auth.guest(req)
+    const activeTransactions = source
+      ? (await database.list(source)).filter(record => !record.deletedAt).length
+      : 0
+    res.json({ activeTransactions })
+  })
   router.post('/code',async (req,res) => {
     const body = z.object({ email,intent:z.literal('account-deletion').optional() }).strict().parse(req.body)
     await auth.sendCode(body.email,body.intent !== 'account-deletion')

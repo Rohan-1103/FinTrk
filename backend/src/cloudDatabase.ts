@@ -1,4 +1,4 @@
-import {notificationPreferencesSchema,notificationStateSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
+import {notificationActionSchema,notificationPreferencesSchema,notificationStateSchema,evaluateAlerts,mergeAlerts,type NotificationState} from '@fintrk/transactions/notifications'
 import {reportingDate} from '@fintrk/transactions/financialCalculations'
 import {ledgerSettingsSchema} from '@fintrk/transactions/ledger'
 import {recurringStateSchema,recurringChangeSchema,prepareRecurringCreation,generateRecurring,validateRecurringRule,changeRecurringDraft} from '@fintrk/transactions/recurring'
@@ -10,9 +10,10 @@ import { offlineOperationSchema, mutationConditionSchema, transactionSchema, goa
 import {createBudgetGoal,materializeBudget,updateBudgetGoal,renewBudgetGoal} from '@fintrk/transactions/budgetCalculations'
 import {validatePlanMutation,validateAllocations} from '@fintrk/transactions/planning'
 import { DatabaseConflict, DatabaseNotFound } from './database.ts'
-import { DatabaseInvalid, DatabaseUnavailable, type Repository } from './repository.ts'
+import { DatabaseInvalid, DatabaseSessionChanged, DatabaseUnavailable, type Repository } from './repository.ts'
 import type { ServerConfig } from './config.ts'
 import type {AIState} from './aiUsage.ts'
+import { transactionActionState } from './transactionActions.ts'
 
 const guestSchema = z.string().regex(/^[a-f0-9]{64}$/)
 const transactionsSchema = z.array(transactionSchema)
@@ -32,7 +33,7 @@ export function accountOwner(userId: string) { return createHash('sha256').updat
 export class LegacyLedgerUnavailable extends DatabaseConflict {
   constructor() { super('This ledger uses a different currency or reporting time zone. Use FinTrk on Android.') }
 }
-export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string },clock:()=>Date=()=>new Date()): Repository {
+export function openCloudDatabase(config: ServerConfig, transport: typeof fetch = fetch, identity?: { userId: string; accessToken: string; sessionId?: string },clock:()=>Date=()=>new Date()): Repository {
   if (config.storageMode !== 'supabase' || !config.SUPABASE_URL || !config.SUPABASE_ANON_KEY || !config.SUPABASE_JWT_SECRET) throw new Error('Complete Supabase configuration is required.')
   async function aiUsage(operation:'read'|'save',revision=0,state:AIState={events:[]}){
     if(!config.SUPABASE_SERVICE_ROLE_KEY)throw new DatabaseUnavailable()
@@ -69,6 +70,24 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     const result = schema.safeParse(data)
     if (!result.success) throw new DatabaseUnavailable()
     return result.data
+  }
+  async function nativeTransactionRpc(owner: string, rpc: string, payload: Record<string, unknown>) {
+    if (!identity?.sessionId || owner !== accountOwner(identity.userId) || !config.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new DatabaseUnavailable()
+    }
+    const client = createClient(config.SUPABASE_URL!, config.SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: transport },
+    })
+    const { data, error } = await client.rpc(rpc, {
+      p_user: identity.userId, p_session: identity.sessionId, ...payload,
+    }).abortSignal(AbortSignal.timeout(10_000))
+    if (error?.code === 'PT401') throw new DatabaseSessionChanged('Sign in to the original ledger account.')
+    if (error?.code === 'PT404') throw new DatabaseNotFound('Transaction not found.')
+    if (error?.code === 'PT409' || error?.code === '23505') throw new DatabaseConflict('The ledger or transaction changed.')
+    if (error?.code === '23514' || error?.code.startsWith('22')) throw new DatabaseInvalid('Invalid transaction.')
+    if (error) throw new DatabaseUnavailable()
+    return data
   }
   function compute<T>(action:()=>T):T{try{return action()}catch(error){if(error instanceof RangeError)throw new DatabaseConflict(error.message);if(error instanceof z.ZodError)throw new DatabaseInvalid('Invalid goal or budget settings.');throw error}}
   async function budgetState(guest:string):Promise<import('@fintrk/transactions').GoalState>{
@@ -108,6 +127,11 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
   return {
     storageMode: 'supabase',
     getLedgerSettings: async owner => output(ledgerSettingsSchema.nullable(),await execute(owner,'read',{},'fintrk_get_ledger')),
+    manualLedgerTransactions: async (owner, change) => output(transactionsSchema,
+      await nativeTransactionRpc(owner, 'fintrk_manual_ledger_transactions', { p_change: change ?? null })),
+    manageTransactions: async (owner, input, ledger) => output(transactionActionState, ledger?.nativeAccount
+      ? await nativeTransactionRpc(owner, 'fintrk_native_transaction_actions', { p_input: input ?? null })
+      : await execute(owner, input ? 'apply' : 'read', input ?? {}, 'fintrk_transaction_actions')),
     configureLedgerSettings: async (owner,settings) => {
       if (!identity || owner!==accountOwner(identity.userId) || !config.SUPABASE_SERVICE_ROLE_KEY) throw new DatabaseUnavailable()
       const client=createClient(config.SUPABASE_URL!,config.SUPABASE_SERVICE_ROLE_KEY,{
@@ -130,7 +154,12 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
     releaseSheetsLease:async(guest,token)=>{output(z.literal(true),await execute(guest,'release',{token},'fintrk_sheets'))},
     notificationState,evaluateNotifications,
     saveNotificationPreferences:async(guest,expected,preferences)=>{await execute(guest,'preferences',{expected:notificationPreferencesSchema.parse(expected),preferences:notificationPreferencesSchema.parse(preferences)},'fintrk_notifications');return evaluateNotifications(guest)},
-    changeNotification:async(guest,key,action)=>output(z.object({state:notificationStateSchema,claimed:z.boolean()}),await execute(guest,'change',{key:z.string().min(1).max(200).parse(key),action:z.enum(['read','unread','dismiss','claim']).parse(action)},'fintrk_notifications')),
+    changeNotification:async(guest,key,action)=>{
+      const payload={key:z.string().min(1).max(200).parse(key),action:notificationActionSchema.parse(action)}
+      const android=payload.action==='claimAndroid'
+      return output(z.object({state:notificationStateSchema,claimed:z.boolean()}),
+        await execute(guest,android?'claimAndroid':'change',payload,android?'fintrk_claim_android_alert':'fintrk_notifications'))
+    },
 
     recurringState,
     syncRecurring:async(guest)=>{
@@ -163,11 +192,16 @@ export function openCloudDatabase(config: ServerConfig, transport: typeof fetch 
       const after=value.after?compute(()=>value.before?updateBudgetGoal(value.before,value.after!,clock()):createBudgetGoal(value.after!,clock())):null
       return output(goalStateSchema,await execute(guest,'confirm',{requestId:uuid.parse(requestId),reviewed:value,mutation:{...value,after}},'fintrk_plan'))
     },
-    forAccount: (userId,accessToken) => openCloudDatabase(config,transport,{ userId,accessToken },clock),
+    forAccount: (userId,accessToken,sessionId) => openCloudDatabase(config,transport,{ userId,accessToken,sessionId },clock),
     close: () => {},
     hasGuest: async guest => output(z.boolean(),await execute(guest,'hasGuest')),
     createGuest: async guest => { output(z.literal(true),await execute(guest,'createGuest')) },
-    syncOperation:async(guest,input)=>output(transactionsSchema,await execute(guest,'apply',offlineOperationSchema.parse(input),'fintrk_offline')),
+    syncOperation: async (guest, input, ledger) => {
+      const operation = offlineOperationSchema.parse(input)
+      return output(transactionsSchema, ledger?.nativeAccount
+        ? await nativeTransactionRpc(guest, 'fintrk_native_offline', { p_input: operation })
+        : await execute(guest, 'apply', operation, 'fintrk_offline'))
+    },
     list: async guest => output(transactionsSchema,await execute(guest,'list')),
     listDeleted: async guest => output(transactionsSchema,await execute(guest,'listDeleted')),
     restore: async (guest,id) => output(transactionsSchema,await execute(guest,'restore',{id:uuid.parse(id)})),

@@ -7,14 +7,21 @@ import type { ServerConfig } from './config.ts'
 export type TranscribeAudio = (audio: Buffer, mimeType: string, extension: string, signal: AbortSignal,language?:import('@fintrk/transactions').Profile['voiceLanguage']) => Promise<string>
 export class InvalidRecording extends Error {}
 
+export async function recordingSeconds(audio: Buffer, mimeType: string) {
+  const metadata = await parseBuffer(audio, { mimeType }, { duration: true }).catch(() => null)
+  const seconds = metadata?.format.duration
+  if (!seconds || !Number.isFinite(seconds) || seconds > 120) {
+    throw new InvalidRecording('Use a recording of at most two minutes with readable duration metadata, or type the command.')
+  }
+  return seconds
+}
+
 export function createGroqTranscriber(config: ServerConfig,provider:SpeechRecognitionProvider=createGroqSpeechProvider(config)): TranscribeAudio {
   // No client is created without credentials; the server and health endpoint remain available.
   return async (audio, mimeType, extension, signal,language) => {
     if (!config.GROQ_API_KEY) throw new Error('Transcription is not configured')
     // Read container duration server-side; client duration headers cannot control quota.
-    const metadata=await parseBuffer(audio,{mimeType},{duration:true}).catch(()=>null)
-    const seconds=metadata?.format.duration
-    if(!seconds||!Number.isFinite(seconds)||seconds>120)throw new InvalidRecording('Use a recording of at most two minutes with readable duration metadata, or type the command.')
+    const seconds = await recordingSeconds(audio, mimeType)
     const languageCode=({English:'en',Hindi:'hi',Marathi:'mr',Gujarati:'gu',Bengali:'bn'} as Record<string,string>)[language??'']
     const file = await toFile(audio, `recording.${extension}`, { type: mimeType })
     let model=config.GROQ_TRANSCRIPTION_MODEL

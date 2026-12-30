@@ -1,4 +1,4 @@
-import {defaultNotificationPreferences,notificationPreferencesSchema,financialNotificationSchema,evaluateAlerts,mergeAlerts,type NotificationState,type NotificationPreferences} from '@fintrk/transactions/notifications'
+import {defaultNotificationPreferences,notificationPreferencesSchema,financialNotificationSchema,evaluateAlerts,mergeAlerts,type NotificationAction,type NotificationState,type NotificationPreferences} from '@fintrk/transactions/notifications'
 import {reportingDate} from '@fintrk/transactions/financialCalculations'
 import {isDeepStrictEqual} from 'node:util'
 import {recurringStateSchema,recurringRuleSchema,recurringOccurrenceSchema,recurringChangeSchema,prepareRecurringCreation,generateRecurring,validateRecurringRule,changeRecurringDraft,type RecurringState,type RecurringChange} from '@fintrk/transactions/recurring'
@@ -7,6 +7,7 @@ import type {PlanMutation,GoalState} from '@fintrk/transactions'
 import Database from 'better-sqlite3'
 import type {AIState} from './aiUsage.ts'
 import {recoverable, validateRefunds} from '@fintrk/transactions/transactionManagement'
+import { actionState, planTransactionAction, type TransactionAction } from './transactionActions.ts'
 import {createBudgetGoal,materializeBudget,updateBudgetGoal,renewBudgetGoal,sameGoalSettings} from '@fintrk/transactions/budgetCalculations'
 import { createHash } from 'node:crypto'
 import { offlineOperationSchema, type OfflineOperation, mutationConditionSchema, type MutationCondition, transactionSchema, goalSchema, contributionSchema, profileSchema, defaultProfile, type Transaction, type Goal, type Contribution, type Profile } from '@fintrk/transactions'
@@ -71,7 +72,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
   const list = (guest: string): Transaction[] => all(guest).filter(item => !item.deletedAt)
   const get = (guest: string, id: string, includeDeleted = false) => {const row=db.prepare(`SELECT ${fields} FROM transactions WHERE guest_id = ? AND id = ?`).get(guest,id);const item=row?rowTransaction(row):undefined;return item && (includeDeleted || !item.deletedAt)?item:undefined}
   const insert = db.prepare('INSERT INTO transactions (guest_id, id, type, amountPaise, description, category, paymentMethod, dateTime, source, timePrecision, management) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-  function validateState(records:Transaction[]) {try {validateRefunds(records)} catch(error) {throw new DatabaseConflict((error as Error).message)}}
+  function validateState(records:Transaction[], zone?:string) {try {validateRefunds(records,zone)} catch(error) {throw new DatabaseConflict((error as Error).message)}}
   const encode = (item: Transaction) => JSON.stringify(transactionSchema.parse(item))
   function mutationGuard(guest: string, id: string, patch: unknown, condition?: MutationCondition) {
     if (!condition) return { replay:false, remember:() => {} }
@@ -139,6 +140,35 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
     createGuest: (guest: string) => { db.prepare('INSERT INTO guest_sessions (id) VALUES (?)').run(guest) },
     list,
     listDeleted: (guest:string) => all(guest).filter(item => recoverable(item,clock())),
+    manageTransactions: db.transaction((guest: string, input?: TransactionAction, ledger?: { reportingTimeZone: string; nativeAccount: boolean }) => {
+      const now = clock()
+      const records = all(guest)
+      if (!input) return actionState(records, now)
+      const key = `management:${input.requestId}`
+      const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+      const previous = db.prepare('SELECT hash FROM transaction_requests WHERE guest_id=? AND key=?').get(guest, key) as { hash: string } | undefined
+      if (previous) {
+        if (previous.hash !== hash) throw new DatabaseConflict('This request ID was already used for another change.')
+        return actionState(records, now)
+      }
+      let plan: ReturnType<typeof planTransactionAction>
+      try {
+        plan = planTransactionAction(records, input, now, ledger?.reportingTimeZone ?? 'Asia/Kolkata')
+      } catch (failure) {
+        throw new DatabaseConflict((failure as Error).message)
+      }
+      for (const item of plan.inserts) {
+        insert.run(guest, item.id, item.type, item.amountPaise, item.description, item.category, item.paymentMethod,
+          item.dateTime, item.source, item.timePrecision ?? null, metadata(item))
+      }
+      const update = db.prepare('UPDATE transactions SET type=?, amountPaise=?, description=?, category=?, paymentMethod=?, dateTime=?, timePrecision=?, management=? WHERE guest_id=? AND id=?')
+      for (const item of plan.updates) {
+        update.run(item.type, item.amountPaise, item.description, item.category, item.paymentMethod, item.dateTime,
+          item.timePrecision ?? null, metadata(item), guest, item.id)
+      }
+      db.prepare('INSERT INTO transaction_requests (guest_id,key,hash) VALUES (?,?,?)').run(guest, key, hash)
+      return actionState(all(guest), now)
+    }),
     restore: db.transaction((guest:string,id:string) => {
       const existing=get(guest,id,true)
       if(!existing || !existing.deletedAt) throw new DatabaseNotFound('Deleted transaction not found.')
@@ -225,12 +255,12 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
       db.prepare('INSERT INTO notification_preferences(guest_id,data) VALUES(?,?) ON CONFLICT(guest_id) DO UPDATE SET data=excluded.data').run(guest,JSON.stringify(value))
       return service.evaluateNotifications(guest)
     }),
-    changeNotification:db.transaction((guest:string,key:string,action:'read'|'unread'|'dismiss'|'claim'):{state:NotificationState;claimed:boolean}=>{
+    changeNotification:db.transaction((guest:string,key:string,action:NotificationAction):{state:NotificationState;claimed:boolean}=>{
       const state=notificationState(guest),item=state.items.find(item=>item.key===key)
       if(!item)throw new DatabaseNotFound('Notification not found.')
       let claimed=false
-      if(action==='claim'){
-        if(item.active&&item.state==='unread'&&!item.browserClaimed&&state.preferences.browserDelivery&&state.preferences.enabled[item.type]&&clock()>=Date.parse(item.createdAt)&&clock()-Date.parse(item.createdAt)<=300000){item.browserClaimed=true;claimed=true}
+      if(action==='claim'||action==='claimAndroid'){
+        if(item.active&&item.state==='unread'&&!item.browserClaimed&&(action==='claimAndroid'||state.preferences.browserDelivery)&&state.preferences.enabled[item.type]&&clock()>=Date.parse(item.createdAt)&&clock()-Date.parse(item.createdAt)<=300000){item.browserClaimed=true;claimed=true}
       }else item.state=action==='dismiss'?'dismissed':action
       db.prepare('UPDATE notifications SET data=? WHERE guest_id=? AND key=?').run(JSON.stringify(item),guest,key)
       return {state,claimed}
@@ -291,13 +321,18 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
       // Keep the session identity; delete only this guest's application data in one commit.
       for (const table of ['google_sheets','notifications','notification_preferences','recurring_occurrences','recurring_rules','goal_contributions','goals','profiles','transactions','transaction_requests']) db.prepare(`DELETE FROM ${table} WHERE guest_id=?`).run(guest)
     }),
-    syncOperation: db.transaction((guest:string, input:OfflineOperation):Transaction[] => {
+    syncOperation: db.transaction((guest:string, input:OfflineOperation, ledger?: { reportingTimeZone: string; nativeAccount: boolean }):Transaction[] => {
       const op=offlineOperationSchema.parse(input), key=`offline:${op.operationId}`
       const hash=createHash('sha256').update(JSON.stringify(op)).digest('hex')
       const previous=db.prepare('SELECT hash FROM transaction_requests WHERE guest_id=? AND key=?').get(guest,key) as {hash:string}|undefined
       if(previous){if(previous.hash!==hash)throw new DatabaseConflict('Operation ID already used.');return list(guest)}
-      if(op.kind==='create')service.insertBatch(guest,[op.transaction],`single:${op.transaction.id}`)
-      else if(op.kind==='update')service.update(guest,op.id,op.patch)
+      if(op.kind==='create')service.insertBatch(guest,[op.transaction],`single:${op.transaction.id}`,ledger?.reportingTimeZone)
+      else if(op.kind==='update')service.update(guest,op.id,op.patch,undefined,ledger?.reportingTimeZone)
+      else if (ledger?.nativeAccount) {
+        service.manageTransactions(guest, {
+          kind: 'delete', requestId: op.operationId, expected: op.expected, refunds: op.resolveRefunds ? op.expectedRefunds ?? [] : [],
+        }, ledger)
+      }
       else {
         if(op.resolveRefunds && !isDeepStrictEqual(list(guest).filter(item=>item.refundOf===op.id).sort((a,b)=>a.id.localeCompare(b.id)),(op.expectedRefunds??[]).slice().sort((a,b)=>a.id.localeCompare(b.id))))throw new DatabaseConflict('Linked refunds changed. Review them before deleting.')
         service.remove(guest,op.id,{expected:op.expected,requestId:op.operationId},op.resolveRefunds)
@@ -305,7 +340,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
       db.prepare('INSERT INTO transaction_requests(guest_id,key,hash) VALUES(?,?,?)').run(guest,key,hash)
       return list(guest)
     }),
-    insertBatch: db.transaction((guest: string, records: Transaction[], key: string) => {
+    insertBatch: db.transaction((guest: string, records: Transaction[], key: string, zone?: string) => {
       const validated = records.map(item => transactionSchema.parse(item))
       if(validated.some(item=>item.deletedAt)) throw new DatabaseConflict('Deleted records can only be recovered through restoration.')
       const hash = createHash('sha256').update(JSON.stringify(validated)).digest('hex')
@@ -320,11 +355,11 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
           if (encode(transactionSchema.parse(existing)) !== encode(item)) throw new DatabaseConflict('A transaction ID already exists with different details.')
         } else insert.run(guest, item.id, item.type, item.amountPaise, item.description, item.category, item.paymentMethod, item.dateTime, item.source,item.timePrecision??null,metadata(item))
       }
-      validateState(all(guest))
+      validateState(all(guest), zone)
       db.prepare('INSERT INTO transaction_requests (guest_id, key, hash) VALUES (?, ?, ?)').run(guest, key, hash)
       return list(guest)
     }),
-    update: db.transaction((guest: string, id: string, patch: Partial<Omit<Transaction, 'id'>>, condition?: MutationCondition) => {
+    update: db.transaction((guest: string, id: string, patch: Partial<Omit<Transaction, 'id'>>, condition?: MutationCondition, zone?: string) => {
       const guard = mutationGuard(guest,id,patch,condition)
       if (guard.replay) return list(guest)
       const existing = get(guest, id)
@@ -332,7 +367,7 @@ export function openDatabase(filename: string, clock: () => number = Date.now) {
       if('deletedAt' in patch) throw new DatabaseConflict('Use deletion or restoration to change recovery state.')
       if('refundOf' in patch && patch.refundOf !== existing.refundOf && !(patch.refundOf==null && existing.refundOf==null)) throw new DatabaseConflict('A refund link cannot be reassigned. Delete the refund and create the correct linked refund explicitly.')
       const item = transactionSchema.parse({ ...existing, ...patch, id })
-      validateState(all(guest).map(record=>record.id===id?item:record))
+      validateState(all(guest).map(record=>record.id===id?item:record), zone)
       db.prepare('UPDATE transactions SET type=?, amountPaise=?, description=?, category=?, paymentMethod=?, dateTime=?, source=?, timePrecision=?, management=? WHERE guest_id=? AND id=?').run(item.type, item.amountPaise, item.description, item.category, item.paymentMethod, item.dateTime, item.source,item.timePrecision??null,metadata(item), guest, id)
       guard.remember()
       return list(guest)

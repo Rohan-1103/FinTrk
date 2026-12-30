@@ -18,6 +18,16 @@ function setup(filename = ':memory:') {
 }
 const record = (overrides = {}) => ({ id: randomUUID(), type: 'expense', amountPaise: 4001, description: "Chai '); DROP TABLE transactions; --", category: 'Food & Drink', paymentMethod: 'UPI', dateTime: '2026-11-29T12:00:00Z', source: 'manual', ...overrides })
 
+test('a manual Android request cannot write into a replacement guest session', async () => {
+  const { app, guest } = setup()
+  const rejected = await request(app).post('/api/transactions').set('X-FinTrk-Existing-Guest','1').send(record()).expect(401)
+  expect(rejected.headers['set-cookie']).toBeUndefined()
+  await request(app).get('/api/transactions/manual-ledger').expect(401)
+  await guest.get('/api/transactions').expect(200)
+  const entry = record()
+  await guest.post('/api/transactions').set('X-FinTrk-Existing-Guest','1').send(entry).expect(201,[entry])
+})
+
 test('guest CRUD uses integer paise, parameterized values, stable insertion order and does not mutate another guest', async () => {
   const { app, guest } = setup()
   const first = record(), second = record({ source: 'voice', type: 'income' })
