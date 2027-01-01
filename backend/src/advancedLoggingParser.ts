@@ -42,7 +42,7 @@ function description(text:string){return text
  .replace(/\s+(?:aur\s+(?:cash|upi)\s+(?:mein|me|se)\s+pay kiya|और\s+(?:नकद|नगद|कैश)(?:\s+में)?\s+भुगतान किया|आणि\s+रोख(?:\s+पैसे)?\s+दिले|અને\s+(?:રોકડ|રોકડા)\s+ચૂકવ્યા|এবং\s+নগদ\s+দিয়েছি)[.!।]*\s*$/iu,' ')
  .replace(/\b(?:maine|kharch|mein|pay kiya)\b|\s+पर(?=\s|$)/giu,' ')
  .replace(/\b(?:daily expenses|daily summary|i|my|our|a|an|the|today|spent|paid|spend|kiye|diye|ke|liye|pe|received|earned|was|cost|rupees|rupaye|rupay|rs|inr|on|for|as|of|at|using|through|via|by|with|from|and|sorry|no|nahi|using|it|in|personal|share|split|between|people)\b/gi,' ')
- .replace(/मैंने|मुझे|आज|रुपये|रुपए|खर्च किए|खर्च किया|खर्च|दिए|दिया|था|थी|नहीं|मी |मला |रुपये|केले|दिले|मिळाला|मिळाले|મેં|મને|માટે|રૂપિયા|ખર્ચ્યા|આપ્યા|મળ્યો|আমি|জন্য|টাকা|খরচ করেছি|খরচ|দিয়েছি|পেয়েছি/gu,' ')
+ .replace(/मैंने|मुझे|आज|रुपये|रुपए|रुपे|खर्च कि(?:ए|ये|या)|खर्च|दिए|दिया|था|थी|नहीं|मी |मला |केले|दिले|मिळाला|मिळाले|મેં|મને|માટે|રૂપિયા|ખર્ચ્યા|આપ્યા|મળ્યો|আমি|জন্য|টাকা|খরচ করেছি|খরচ|দিয়েছি|পেয়েছি/gu,' ')
  .replace(/UPI|Cash|Debit Card|Credit Card|Bank Transfer|Wallet|GPay|PhonePe|Paytm|Google Pay|नकद|नगद|कैश|कॅश|रोख|રોકડા?|કેશ|নগদ|ক্যাশ/gi,' ').replace(/[,:;.!।]/g,' ').replace(/\s+/g,' ').trim()}
 
 const paymentContinuation=new RegExp(String.raw`^(?:(?:and|और|aur|आणि|અને|এবং)\s+)?(?:`+englishPaymentDetail+String.raw`|(?:नकद|नगद|कैश)(?:\s+में)?\s+भुगतान किया|(?:cash|upi)\s+(?:mein|me|se)\s+pay kiya|रोख(?:\s+पैसे)?\s+दिले|રોકડા?\s+ચૂકવ્યા|নগদ\s+দিয়েছি)[.!।]*\s*$`,'iu')

@@ -41,7 +41,7 @@ export function parseIndianAmount(value:string):{success:true;data:number}|{succ
    if(!used || scale>=lastScale)return {success:false,reason:'Ambiguous scale order.'}
    total+=group*scale;group=0n;lastScale=scale;lastValue=-1;used=false;hundred=false;continue
   }
-  if(token==='hundred'||token==='सौ'||token==='sau'||token==='સો'||token==='শো'||token==='शे'){
+  if(token==='hundred'||token==='सौ'||token==='सो'||token==='sau'||token==='સો'||token==='শো'||token==='शे'){
    if(hundred||group>=100n)return {success:false,reason:'Ambiguous hundreds.'}
    group=(group||1n)*100n;hundred=true;used=true;lastValue=100;continue
   }

@@ -41,6 +41,7 @@ test.each([
   ['English with a trailing payment phrase', 'I paid Rs. 230 for dinner last night, in cash.'],
   ['English with a spoken amount', 'Last night I spent two hundred and thirty rupees on dinner, paid in cash.'],
   ['Hindi with speech pauses', 'कल रात, मैंने खाने पर 230 रुपये खर्च किए, और नकद भुगतान किया।'],
+  ['Hindi recorded on Samsung', 'कल रात मैंने खाने पर दो सो तीस रुपे खर्च किये और नकद भुगतान किया'],
   ['Hinglish with speech pauses', 'Kal raat, maine dinner pe 230 rupees kharch kiye, aur cash mein pay kiya.'],
   ['Marathi with speech pauses', 'काल रात्री, मी जेवणासाठी २३० रुपये खर्च केले, आणि रोख पैसे दिले.'],
   ['Gujarati with speech pauses', 'ગઈકાલે રાત્રે, મેં ભોજન માટે ૨૩૦ રૂપિયા ખર્ચ્યા, અને રોકડ ચૂકવ્યા.'],
