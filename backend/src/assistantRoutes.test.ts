@@ -37,6 +37,14 @@ test.each([
   ['Marathi', 'काल रात्री मी जेवणासाठी २३० रुपये खर्च केले आणि रोख पैसे दिले.'],
   ['Gujarati', 'ગઈકાલે રાત્રે મેં ભોજન માટે ૨૩૦ રૂપિયા ખર્ચ્યા અને રોકડ ચૂકવ્યા.'],
   ['Bengali', 'গতকাল রাতে আমি খাবারের জন্য ২৩০ টাকা খরচ করেছি এবং নগদ দিয়েছি।'],
+  ['English with speech pauses', 'Yesterday night, I spent Rs. 230 on dinner, and paid in cash.'],
+  ['English with a trailing payment phrase', 'I paid Rs. 230 for dinner last night, in cash.'],
+  ['English with a spoken amount', 'Last night I spent two hundred and thirty rupees on dinner, paid in cash.'],
+  ['Hindi with speech pauses', 'कल रात, मैंने खाने पर 230 रुपये खर्च किए, और नकद भुगतान किया।'],
+  ['Hinglish with speech pauses', 'Kal raat, maine dinner pe 230 rupees kharch kiye, aur cash mein pay kiya.'],
+  ['Marathi with speech pauses', 'काल रात्री, मी जेवणासाठी २३० रुपये खर्च केले, आणि रोख पैसे दिले.'],
+  ['Gujarati with speech pauses', 'ગઈકાલે રાત્રે, મેં ભોજન માટે ૨૩૦ રૂપિયા ખર્ચ્યા, અને રોકડ ચૂકવ્યા.'],
+  ['Bengali with speech pauses', 'গতকাল রাতে, আমি খাবারের জন্য ২৩০ টাকা খরচ করেছি, এবং নগদ দিয়েছি।'],
 ] as const)('interprets the full dinner transcript in %s without asking again about cash', async (_,text) => {
   const interpret = vi.fn<InterpretText>().mockRejectedValue(new Error('The model should not be needed'))
   const app = createApp(config, undefined, interpret, () => new Date('2027-01-01T16:00:00Z'))
@@ -45,6 +53,21 @@ test.each([
   expect(response.body.proposals).toHaveLength(1)
   expect(response.body.proposals[0]).toMatchObject({
     type: 'expense', amountPaise: 23000, category: 'Food & Drink', paymentMethod: 'Cash',
+    dateTime: '2026-12-31T16:30:00.000Z', timePrecision: 'night', source: 'voice',
+  })
+  expect(response.body.proposals[0]).not.toHaveProperty('id')
+  expect(interpret).not.toHaveBeenCalled()
+})
+
+test('interprets the Samsung microphone transcript with a trailing UPI bill payment', async () => {
+  const interpret = vi.fn<InterpretText>().mockRejectedValue(new Error('The model should not be needed'))
+  const app = createApp(config, undefined, interpret, () => new Date('2027-01-01T16:00:00Z'))
+  const text = 'Yesterday night I spent Rs. 230 on dinner and paid the bill via UPI.'
+  const response = await request(app).post('/api/assistant/interpret').send({ text, source: 'voice' }).expect(200)
+  expect(response.body.status).toBe('proposals')
+  expect(response.body.proposals).toHaveLength(1)
+  expect(response.body.proposals[0]).toMatchObject({
+    type: 'expense', amountPaise: 23000, description: 'dinner', category: 'Food & Drink', paymentMethod: 'UPI',
     dateTime: '2026-12-31T16:30:00.000Z', timePrecision: 'night', source: 'voice',
   })
   expect(response.body.proposals[0]).not.toHaveProperty('id')

@@ -70,9 +70,13 @@ test('payment wording stays with its purchase without swallowing another transac
  expect(proposals('Spent 230 on dinner and paid 75 in cash for tea.').map(item=>[item.amountPaise,item.paymentMethod])).toEqual([
   [23000,'Unspecified'],[7500,'Cash'],
  ])
+ expect(proposals('Spent 230 on dinner, paid 75 in cash for tea.').map(item=>[item.amountPaise,item.paymentMethod])).toEqual([
+  [23000,'Unspecified'],[7500,'Cash'],
+ ])
  expect(proposals('Paid 1,25,000 for rent in cash')[0]).toMatchObject({amountPaise:12500000,paymentMethod:'Cash'})
  expect(parse('I went to dinner and paid in cash.').status).toBe('clarification')
  expect(parse('Spent 230 on dinner via UPI and paid in cash.').status).toBe('clarification')
+ expect(parse('Spent 230 on dinner via UPI, paid in cash.').status).toBe('clarification')
  expect(parse('Kal raat dinner pe 230 rupees.').status).toBe('clarification')
 })
 test('model evidence cannot overlap purchases or invent amounts',()=>{

@@ -11,19 +11,19 @@ function amounts(text:string){
  }
  return matches
 }
-function dateParts(text:string){
+function dateParts(text:string,tenseEvidence=text){
  let clean=text,date:string|null=null,time:string|null=null,timeOfDay:Item['timeOfDay']=null
  const dates=[...text.matchAll(/day before yesterday|last (?:night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|yesterday|today|tomorrow|\d{4}-\d{2}-\d{2}|गईकाल|गईकल|ગઈકાલે|গতকাল|काल|कल|\bkal\b|आज|\baaj\b/gi)]
  if(dates.length>1)return null
  if(dates[0]){
   const token=dates[0][0]
   const yesterday=['काल','कल','गईकाल','गईकल','ગઈકાલે','গতকাল']
-  const romanPast=/^kal$/i.test(token)&&/\b(?:kharch (?:kiya|kiye|ki|kara)|(?:paise )?diye|pay kiya|mila|mili)\b/i.test(text)
+  const romanPast=/^kal$/i.test(token)&&/\b(?:kharch (?:kiya|kiye|ki|kara)|(?:paise )?diye|pay kiya|mila|mili)\b/i.test(tenseEvidence)
   const lastNight=/^last night$/i.test(token)
   date=/^(?:आज|aaj)$/i.test(token)?'today':yesterday.includes(token)||romanPast||lastNight?'yesterday':token.toLowerCase()
   if(lastNight)timeOfDay='night'
   if(/^kal$/i.test(token)&&!romanPast)return null
-  if((token==='काल'||token==='कल')&&!/केले|दिले|खर्च|मिळाल|थे|था/i.test(text))return null
+  if((token==='काल'||token==='कल')&&!/केले|दिले|खर्च|मिळाल|थे|था/i.test(tenseEvidence))return null
   clean=clean.replace(token,'')
  }
  const part=clean.match(/\b(morning|afternoon|evening|night|raat)\b|सुबह|शाम|सकाळी|સવારે|સાંજે|সকালে|সন্ধ্যায়|(?<![\p{L}\p{M}])(?:रात्री|रात|રાત્રે|রাতে)(?![\p{L}\p{M}])/iu)
@@ -35,12 +35,17 @@ function dateParts(text:string){
 }
 const expense=/\b(?:spent|paid|spend kiye|kharch (?:kiya|kiye|ki|kara)|pay kiya|diye|cost|expenses|expense|dinner was)\b|खर्च|दिए|दिया|दिले|ખર્ચ્યા|આપ્યા|খরচ|দিয়েছি/i
 const income=/\b(?:received|earned)\b|मिला|मिली|मिळाला|मिळाले|મળ્યો|পেয়েছি/i
+const englishPaymentDetail=String.raw`(?:(?:i\s+)?paid(?:\s+(?:it|the bill))?\s+)?(?:(?:in|by|via|with|using)\s+)?(?:cash|upi|(?:debit|credit) card|bank transfer|wallet)`
+const englishPaymentSuffix=new RegExp(String.raw`(?:\s+and\s+|,\s*(?:and\s+)?)`+englishPaymentDetail+String.raw`[.!]?\s*$`,'iu')
 function description(text:string){return text
+ .replace(englishPaymentSuffix,' ')
  .replace(/\s+(?:aur\s+(?:cash|upi)\s+(?:mein|me|se)\s+pay kiya|और\s+(?:नकद|नगद|कैश)(?:\s+में)?\s+भुगतान किया|आणि\s+रोख(?:\s+पैसे)?\s+दिले|અને\s+(?:રોકડ|રોકડા)\s+ચૂકવ્યા|এবং\s+নগদ\s+দিয়েছি)[.!।]*\s*$/iu,' ')
  .replace(/\b(?:maine|kharch|mein|pay kiya)\b|\s+पर(?=\s|$)/giu,' ')
  .replace(/\b(?:daily expenses|daily summary|i|my|our|a|an|the|today|spent|paid|spend|kiye|diye|ke|liye|pe|received|earned|was|cost|rupees|rupaye|rupay|rs|inr|on|for|as|of|at|using|through|via|by|with|from|and|sorry|no|nahi|using|it|in|personal|share|split|between|people)\b/gi,' ')
  .replace(/मैंने|मुझे|आज|रुपये|रुपए|खर्च किए|खर्च किया|खर्च|दिए|दिया|था|थी|नहीं|मी |मला |रुपये|केले|दिले|मिळाला|मिळाले|મેં|મને|માટે|રૂપિયા|ખર્ચ્યા|આપ્યા|મળ્યો|আমি|জন্য|টাকা|খরচ করেছি|খরচ|দিয়েছি|পেয়েছি/gu,' ')
  .replace(/UPI|Cash|Debit Card|Credit Card|Bank Transfer|Wallet|GPay|PhonePe|Paytm|Google Pay|नकद|नगद|कैश|कॅश|रोख|રોકડા?|કેશ|নগদ|ক্যাশ/gi,' ').replace(/[,:;.!।]/g,' ').replace(/\s+/g,' ').trim()}
+
+const paymentContinuation=new RegExp(String.raw`^(?:(?:and|और|aur|आणि|અને|এবং)\s+)?(?:`+englishPaymentDetail+String.raw`|(?:नकद|नगद|कैश)(?:\s+में)?\s+भुगतान किया|(?:cash|upi)\s+(?:mein|me|se)\s+pay kiya|रोख(?:\s+पैसे)?\s+दिले|રોકડા?\s+ચૂકવ્યા|নগদ\s+দিয়েছি)[.!।]*\s*$`,'iu')
 
 function loggingClauses(text:string):string[]{
  const content=text.replace(/^\s*(?:daily expenses|daily summary)\s*:\s*/i,'')
@@ -49,8 +54,14 @@ function loggingClauses(text:string):string[]{
  let start=0
  for(const [index,separator] of separators.entries()){
   const next=content.slice(separator.index+separator[0].length,separators[index+1]?.index)
-  if(/^\s+and\s+$/i.test(separator[0])&&/^(?:i\s+)?paid(?:\s+it)?\s+(?:(?:in|by|via|with|using)\s+)?(?:cash|upi|(?:debit|credit) card|bank transfer|wallet)[.!]?\s*$/i.test(next))continue
-  clauses.push(content.slice(start,separator.index))
+  const clause=content.slice(start,separator.index)
+  const comma=separator[0].includes(',')
+  if(comma){
+   const prefix=dateParts(clause,next)
+   if(prefix?.date&&!prefix.clean.trim())continue
+  }
+  if((comma||/^\s+and\s+$/i.test(separator[0]))&&paymentContinuation.test(next)&&amounts(clause).length>0)continue
+  clauses.push(clause)
   start=separator.index+separator[0].length
  }
  clauses.push(content.slice(start))
@@ -92,7 +103,7 @@ export function parseAdvancedCommand(text:string):AdvancedInterpretation|null{
   }
  }
  const corrected=correctedAmount(parts.clean)
- const sharedDate=/^\s*(?:today|yesterday|day before yesterday|last (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|आज|aaj)\s/i.test(text)?parts.date:null
+ const sharedDate=/^\s*(?:today|yesterday|day before yesterday|last (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|आज|aaj)[\s,]/i.test(text)?parts.date:null
  const clauses=corrected?[text]:loggingClauses(text)
  if(clauses.length>10)return clarify('Please provide at most ten transactions.')
  const transactions:Item[]=[]
