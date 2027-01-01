@@ -9,7 +9,7 @@ export function incompleteActivity(text:string):string|null{
 function paymentExpressions(text:string){
  const found=new Set<Transaction['paymentMethod']>()
  if(/\bupi\b|यूपीआई|यूपीआय|યુપીઆઈ|ইউপিআই/i.test(text))found.add('UPI')
- if(/\bcash\b|नकद|नगद|कैश|कॅश|रोख|રોકડા?|કેશ|নগদ|ক্যাশ/i.test(text))found.add('Cash')
+ if(/\bcash\b|नकद|नगद|कैश|कॅश|रोख|રોકડા?|(?<![\p{L}\p{M}])રોકળા(?![\p{L}\p{M}])|કેશ|নগদ|ক্যাশ/iu.test(text))found.add('Cash')
  if(/\bdebit card\b|डेबिट|ડેબિટ|ডেবিট/i.test(text))found.add('Debit Card')
  if(/\bcredit card\b|क्रेडिट|ક્રેડિટ|ক্রেডিট/i.test(text))found.add('Credit Card')
  if(/\bbank transfer\b|बैंक ट्रांसफर|बँक हस्तांतरण|બેંક ટ્રાન્સફર|ব্যাংক ট্রান্সফার/i.test(text))found.add('Bank Transfer')
@@ -34,7 +34,7 @@ export function correctedAmount(text:string){
 }
 export function classifyExpense(description:string):Transaction['category']{
  for(const [category,pattern] of [
- ['Food & Drink',/\b(?:tea|chai|chaha|coffee|cafe|ccd|lunch|dinner|breakfast|snacks|food)\b|चाय|चहा|खाना|खाने|जेवण|ચા|ભોજન|চা|খাবার/i],
+ ['Food & Drink',/\b(?:tea|chai|chaha|coffee|cafe|ccd|lunch|dinner|breakfast|snacks|food)\b|चाय|चहा|खाना|खाने|जेवण|(?<![\p{L}\p{M}])डिनर(?![\p{L}\p{M}])|ચા|ભોજન|চা|খাবার/iu],
  ['Groceries',/\b(?:grocery|groceries|vegetables|milk)\b|सब्ज|किरान|दूध|भाजी|किराण|શાકભાજી|કરિયાણા|દૂધ|সবজি|বাজার|দুধ/i],
  ['Transport',/\b(?:auto|taxi|bus|metro|train|petrol|fuel|transport|travel|uber|ola)\b|पेट्रोल|बस|ऑटो|यात्रा|प्रवास|બસ|પેટ્રોલ|ઓટો|ভ্রমণ|বাস|ট্যাক্সি/i],
  ['Salary',/\bsalary\b|वेतन|पगार|પગાર|বেতন/i],['Health',/\b(?:medicine|doctor|hospital)\b|दवा|औषध|દવા|ওষুধ/i],
