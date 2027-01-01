@@ -62,6 +62,19 @@ test('relative days and stated day-parts keep honest time precision',()=>{
  expect(resolveDateTime('last monday','12:00',new Date('2026-11-30T10:00Z'))).toBe('2026-11-23T06:30:00.000Z')
  expect(parse('I will spend 40 on chai tomorrow.').status).toBe('clarification')
 })
+
+test('payment wording stays with its purchase without swallowing another transaction',()=>{
+ expect(proposals('Last night I spent Rs. 230 on dinner and paid in cash.')[0]).toMatchObject({
+  timePrecision:'night',dateTime:'2026-12-03T16:30:00.000Z',paymentMethod:'Cash',description:'dinner',
+ })
+ expect(proposals('Spent 230 on dinner and paid 75 in cash for tea.').map(item=>[item.amountPaise,item.paymentMethod])).toEqual([
+  [23000,'Unspecified'],[7500,'Cash'],
+ ])
+ expect(proposals('Paid 1,25,000 for rent in cash')[0]).toMatchObject({amountPaise:12500000,paymentMethod:'Cash'})
+ expect(parse('I went to dinner and paid in cash.').status).toBe('clarification')
+ expect(parse('Spent 230 on dinner via UPI and paid in cash.').status).toBe('clarification')
+ expect(parse('Kal raat dinner pe 230 rupees.').status).toBe('clarification')
+})
 test('model evidence cannot overlap purchases or invent amounts',()=>{
  const text='Paid 500 for groceries.'
  const transaction=base(text).transactions[0]

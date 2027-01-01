@@ -6,17 +6,24 @@ export function incompleteActivity(text:string):string|null{
  if(/\b(?:how much|what was my|what is my|can i afford|could i afford)\b/i.test(text))return 'Is this a financial information query or a completed transaction to record?'
  return null
 }
-export function paymentExpression(text:string):Transaction['paymentMethod']|null{
+function paymentExpressions(text:string){
  const found=new Set<Transaction['paymentMethod']>()
- if(/\bupi\b/i.test(text))found.add('UPI')
- if(/\bcash\b|नकद|नगद|रोख|રોકડા|રોકડ|নগদ/i.test(text))found.add('Cash')
+ if(/\bupi\b|यूपीआई|यूपीआय|યુપીઆઈ|ইউপিআই/i.test(text))found.add('UPI')
+ if(/\bcash\b|नकद|नगद|कैश|कॅश|रोख|રોકડા?|કેશ|নগদ|ক্যাশ/i.test(text))found.add('Cash')
  if(/\bdebit card\b|डेबिट|ડેબિટ|ডেবিট/i.test(text))found.add('Debit Card')
  if(/\bcredit card\b|क्रेडिट|ક્રેડિટ|ক্রেডিট/i.test(text))found.add('Credit Card')
  if(/\bbank transfer\b|बैंक ट्रांसफर|बँक हस्तांतरण|બેંક ટ્રાન્સફર|ব্যাংক ট্রান্সফার/i.test(text))found.add('Bank Transfer')
  if(/\bwallet\b|वॉलेट|વોલેટ|ওয়ালেট/i.test(text))found.add('Wallet')
+ return found
+}
+export function paymentExpression(text:string):Transaction['paymentMethod']|null{
+ const found=paymentExpressions(text)
  return found.size===1?[...found][0]:null
 }
-export function ambiguousPayment(text:string){return /\b(?:paytm|gpay|google pay|phonepe|card)\b|पेटीएम|फोनपे|ગૂગલ પે|পেটিএম/i.test(text)&&!paymentExpression(text)}
+export function ambiguousPayment(text:string){
+ const found=paymentExpressions(text)
+ return found.size>1||(found.size===0&&/\b(?:paytm|gpay|google pay|phonepe|card)\b|पेटीएम|फोनपे|ગૂગલ પે|পেটিএম/i.test(text))
+}
 export function hasPersonalShare(text:string){return /\bmy (?:personal )?share\b|मेरा हिस्सा|मेरी हिस्सेदारी|माझा वाटा|મારો ભાગ|আমার ভাগ|আমার অংশ/i.test(text)}
 export function correctedAmount(text:string){
  const marker=/[, ]+(?:sorry|no(?!t\b)|nahi|नहीं|नही)\s+(.+)/i.exec(text)
@@ -27,7 +34,7 @@ export function correctedAmount(text:string){
 }
 export function classifyExpense(description:string):Transaction['category']{
  for(const [category,pattern] of [
- ['Food & Drink',/\b(?:tea|chai|chaha|coffee|cafe|ccd|lunch|dinner|breakfast|snacks|food)\b|चाय|चहा|खाना|जेवण|ચા|ભોજન|চা|খাবার/i],
+ ['Food & Drink',/\b(?:tea|chai|chaha|coffee|cafe|ccd|lunch|dinner|breakfast|snacks|food)\b|चाय|चहा|खाना|खाने|जेवण|ચા|ભોજન|চা|খাবার/i],
  ['Groceries',/\b(?:grocery|groceries|vegetables|milk)\b|सब्ज|किरान|दूध|भाजी|किराण|શાકભાજી|કરિયાણા|દૂધ|সবজি|বাজার|দুধ/i],
  ['Transport',/\b(?:auto|taxi|bus|metro|train|petrol|fuel|transport|travel|uber|ola)\b|पेट्रोल|बस|ऑटो|यात्रा|प्रवास|બસ|પેટ્રોલ|ઓટો|ভ্রমণ|বাস|ট্যাক্সি/i],
  ['Salary',/\bsalary\b|वेतन|पगार|પગાર|বেতন/i],['Health',/\b(?:medicine|doctor|hospital)\b|दवा|औषध|દવા|ওষুধ/i],
