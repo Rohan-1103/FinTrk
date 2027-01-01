@@ -17,6 +17,10 @@ test('the reported Hindi STT rupee spelling preserves exact amounts without acce
  expect(parseIndianAmount('250 unknown')).toMatchObject({success:false})
  expect(parseIndianAmount('250 or 20 रुपे')).toMatchObject({success:false})
 })
+test('recognizes the Bengali microphone variant for twenty only with a currency word',()=>{
+ expect(parseIndianAmount('বিস তাকা')).toEqual({success:true,data:2000})
+ expect(parseIndianAmount('বিস')).toMatchObject({success:false})
+})
 test('daily summaries, regional past dates and clause-local timestamps regress actual evaluation failures',()=>{
  expect(proposals('Today I spent rupees thousand on food.')[0]).toMatchObject({amountPaise:100000,description:'food',category:'Food & Drink'})
  expect(proposals('Aaj chai pe chalis rupees spend kiye.')[0]).toMatchObject({amountPaise:4000,category:'Food & Drink'})

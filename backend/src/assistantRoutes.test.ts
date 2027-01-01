@@ -65,6 +65,7 @@ test.each([
 test.each([
   ['English', 'Yesterday night I spent Rs. 230 on dinner and paid the bill via UPI.', 23000, 'dinner', 'UPI'],
   ['Gujarati', 'ગઈકાલે રાત્રેમે ભોજન માટે ચાલીસ રૂપ્યા ખર્ચયા અને રોકળા ચુકવ્યા', 4000, 'ભોજન', 'Cash'],
+  ['Bengali', 'গতকাল রাতে খাবারে বিস তাকা নগদ খরোছ করেছি', 2000, 'খাবারে', 'Cash'],
 ] as const)('interprets the exact Samsung microphone transcript in %s', async (_, text, amountPaise, description, paymentMethod) => {
   const interpret = vi.fn<InterpretText>().mockRejectedValue(new Error('The model should not be needed'))
   const app = createApp(config, undefined, interpret, () => new Date('2027-01-01T16:00:00Z'))
